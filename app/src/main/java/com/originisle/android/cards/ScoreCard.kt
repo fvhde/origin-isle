@@ -69,7 +69,8 @@ object ScoreCard {
     private const val MIN_GAP_MS = 5_000L
     /**
      * vivo shows two island cards at most (one in front, one beside it) and never brings a third
-     * forward, however fresh its news. So no more matches than this are up at once.
+     * forward, however fresh its news. So no more matches than this are up at once, one fewer while
+     * the cat ([CatCard]) holds a slot.
      */
     private const val MAX_UP = 2
     /** How often a picture that couldn't be read is tried again. */
@@ -252,7 +253,7 @@ object ScoreCard {
     private fun makeRoom(context: Context, keep: String) {
         while (true) {
             val up = cards.entries.filter { it.key != keep && !it.value.dismissed }
-            if (up.size < MAX_UP) return
+            if (up.size < MAX_UP - (if (CatCard.isUp) 1 else 0)) return
             val oldest = up.minByOrNull { it.value.node } ?: return
             stepDown(context, oldest.value)
         }

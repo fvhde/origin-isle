@@ -58,6 +58,11 @@ object IsleIcons {
         circle(12f, 13f, 3f),
     )
 
+    val Cat = stroke(
+        "cat", "M12 20c-4.4 0-8-2.9-8-7.3V4l4.2 3.3h7.6L20 4v8.7c0 4.4-3.6 7.3-8 7.3Z",
+        "M9 12.5v.5", "M15 12.5v.5",
+    )
+
     val More = filled("more", circle(5f, 12f, 2f), circle(12f, 12f, 2f), circle(19f, 12f, 2f))
     val Stop = filled("stop", roundRect(5f, 5f, 14f, 14f, 3f))
 }

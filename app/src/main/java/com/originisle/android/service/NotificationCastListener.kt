@@ -21,6 +21,7 @@ import android.service.notification.StatusBarNotification
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import com.originisle.android.cards.CatCard
 import com.originisle.android.cards.ChargingCard
 import com.originisle.android.cards.EarbudsCard
 import com.originisle.android.cards.FlashlightCard
@@ -304,17 +305,19 @@ class NotificationCastListener : NotificationListenerService() {
         startSystemCards()
     }
 
-    /** Cards fed by the system rather than by notifications: camera/mic, flashlight, earbuds. */
+    /** Cards fed by the system rather than by notifications: camera/mic, flashlight, earbuds, the cat. */
     private fun startSystemCards() {
         runCatching { FlashlightCard.start(this) }.onFailure { Log.e(TAG, "flashlight card failed", it) }
         runCatching { PrivacyCard.start(this) }.onFailure { Log.e(TAG, "privacy card failed", it) }
         runCatching { EarbudsCard.start(this) }.onFailure { Log.e(TAG, "earbuds card failed", it) }
+        runCatching { CatCard.start(this) }.onFailure { Log.e(TAG, "cat card failed", it) }
     }
 
     private fun stopSystemCards() {
         runCatching { PrivacyCard.stop() }
         runCatching { FlashlightCard.stop() }
         runCatching { EarbudsCard.stop() }
+        runCatching { CatCard.stop() }
     }
 
     /** Feeds [ChargingCard]. Registered while bound — the bound listener is what keeps us alive anyway. */

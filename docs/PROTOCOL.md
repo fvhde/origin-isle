@@ -157,6 +157,26 @@ Combining these (spinner → tick, a beat apart, same card id) is how this app f
 - **A crowded island clips content.** When two cards are up, the reduced side card's content can be
   visually clipped — text needs to be short and unambiguous (e.g. a compact `"1-1"` instead of
   `"1 - 1"`) to survive.
+- **Which card is in front**: the one whose `newNode` went up *last*, not the highest. A brand-new
+  card isn't brought forward by its first post, only by an update that raises its node. The cat
+  (`CatCard`) raises its node on every post to keep the front.
+- **A new icon alone doesn't redraw the pill**; an update whose content text also changes does.
+  `CatCard` toggles an invisible character in its text.
+- **Animated icons**: the island (`com.vivo.island`, in `SystemUIPlugin.apk`) loads a resource
+  icon with `Icon.loadDrawable` and itself starts an `AnimationDrawable` (`<animation-list>`) or an
+  `AnimatedVectorDrawable`, so a frame-by-frame icon plays smoothly with no updates at all. An
+  `animated-image` (`AnimatedImageDrawable`) isn't started. A bitmap icon is just a picture.
+- **Changing the icon fades it**: the slot is an `ImageSwitcher` that shrinks and fades the old icon
+  out and the new one in. Re-posting the same resource icon doesn't, but restarts its animation.
+  So `CatCard` changes its icon only when the cat changes what it's doing.
+- **The pill's width is fixed**: each half is at least `atom_is1and_min_width_half` wide, whatever
+  is in it. `island.superx.capsule.width` is only honoured for vivo's own charging and low-battery
+  islands.
+- **The left slot needs an icon** (or two lines of text) or the card is dropped, and vivo draws a
+  thin rounded border round a third-party app's left icon, even a transparent one. The right
+  slot's icon has none. Icons are stretched to fill the slot, so keep every frame the same size.
+- **`Settings.Secure` `current_island_state`** is 0 while the island is empty (2 with a card up), and
+  `island_state_json` names the owning package. Neither changes while the posting app is in front.
 - **A notification channel's importance cannot be raised after creation.** If you shipped a channel at
   `LOW` and need `HIGH`, you must create a channel under a new id — Android has no API to change an
   existing channel's importance.

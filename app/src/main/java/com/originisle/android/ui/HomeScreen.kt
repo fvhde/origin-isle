@@ -49,10 +49,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.originisle.android.cards.CatCard
 import com.originisle.android.cards.ChargingCard
 import com.originisle.android.cards.EarbudsCard
 import com.originisle.android.cards.FlashlightCard
 import com.originisle.android.cards.PrivacyCard
+import com.originisle.android.cat.CatCoat
 import com.originisle.android.island.PlaygroundService
 import com.originisle.android.service.NotificationCastListener
 import com.originisle.android.service.QuietHours
@@ -110,6 +112,8 @@ fun HomeScreen(
     var quietStart by remember { mutableIntStateOf(prefs.getInt("cast_quiet_start", QuietHours.DEFAULT_START)) }
     var quietEnd by remember { mutableIntStateOf(prefs.getInt("cast_quiet_end", QuietHours.DEFAULT_END)) }
     val appsOff = remember { prefs.getStringSet("cast_ignored_apps", emptySet()).orEmpty().size }
+    var catOn by remember { mutableStateOf(prefs.getBoolean(CatCard.KEY_ENABLED, false)) }
+    var catCoat by remember { mutableStateOf(CatCoat.from(prefs.getString(CatCard.KEY_COAT, null))) }
     val tick = rememberResumeTick()
     // "Nearby devices" may have been turned on (or off) in Settings while we were away.
     LaunchedEffect(tick.intValue) {
@@ -452,6 +456,40 @@ fun HomeScreen(
         }
 
         item {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SectionLabel("Pixel cat")
+                GroupCard {
+                    ToggleRow(
+                        IsleIcons.Cat, IsleColors.TileOrange, "Cat on the island", catOn,
+                        subtitle = "Always up, plays with the camera, naps",
+                    ) {
+                        catOn = it; prefs.edit().putBoolean(CatCard.KEY_ENABLED, it).apply()
+                        CatCard.onSettingsChanged(context)
+                    }
+                    if (catOn) {
+                        Row(
+                            Modifier.padding(start = 62.dp, end = 16.dp, bottom = 14.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            CatCoat.entries.forEach { coat ->
+                                ChoiceChip(
+                                    coat.label,
+                                    selected = catCoat == coat,
+                                    onClick = {
+                                        catCoat = coat
+                                        prefs.edit().putString(CatCard.KEY_COAT, coat.key).apply()
+                                        CatCard.onSettingsChanged(context)
+                                    },
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
             GroupCard {
                 NavRow(
                     IsleIcons.Grid, IsleColors.TileAmber, "Apps",
@@ -578,6 +616,7 @@ private fun pickTime(context: Context, initial: Int, onPicked: (Int) -> Unit) {
 }
 
 private fun stopAll(context: Context) {
+    CatCard.hold()
     context.startService(Intent(context, PlaygroundService::class.java).setAction(PlaygroundService.ACTION_STOP))
 }
 

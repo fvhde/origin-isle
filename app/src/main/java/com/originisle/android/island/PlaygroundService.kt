@@ -57,6 +57,9 @@ class PlaygroundService : Service() {
         @Volatile
         var activeCardIds: Set<Int> = emptySet()
 
+        /** Told the id of every card that goes up (the cat takes the front back from them). */
+        var onCardPosted: ((Int) -> Unit)? = null
+
         const val ORIGIN_CHANNEL_ID = "originisle_island_hi"
         const val FGS_ID = 9999
 
@@ -225,8 +228,14 @@ class PlaygroundService : Service() {
         val rightContent = intent.getStringExtra("oi_right_content").orEmpty()
         val statusChip = intent.getStringExtra("status_chip_text").orEmpty()
 
-        val template = intent.getIntExtra("oi_template", 0)
-            .let { if (plain && it in FANCY_TEMPLATES) OriginIslandConstants.TEMPLATE_BASE else it }
+        val template = intent.getIntExtra("oi_template", 0).let {
+            when {
+                plain && it in FANCY_TEMPLATES -> OriginIslandConstants.TEMPLATE_BASE
+                // No button row on this OriginOS: the base card, its first button as the capsule.
+                it == OriginIslandConstants.TEMPLATE_BUTTONS && !OriginOs.hasButtonRow -> OriginIslandConstants.TEMPLATE_BASE
+                else -> it
+            }
+        }
         val rightTemplate = intent.getIntExtra("oi_right_template", 0)
 
         val extra1 = intent.getStringExtra("oi_extra1").orEmpty()
@@ -422,6 +431,7 @@ class PlaygroundService : Service() {
         // ours, so the animated end wins whenever the phone is awake.
         val timeoutMs = if (hides) autoDismissSec * 1000L + TIMEOUT_SLACK_MS else 0L
         postSuperX(id, iconRes, title, text, sourceApp, isOngoing, scene, bundle, timeoutMs)
+        onCardPosted?.invoke(id)
 
         autoDismissTasks.remove(id)?.let { mainHandler.removeCallbacks(it) }
         if (hides) {
