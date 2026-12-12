@@ -88,6 +88,7 @@ fun HomeScreen(
     var chargingOn by remember { mutableStateOf(prefs.getBoolean("cast_charging", true)) }
     var chargingKeep by remember { mutableStateOf(prefs.getBoolean("cast_charging_keep", false)) }
     var privacyDotOn by remember { mutableStateOf(prefs.getBoolean("cast_privacy_dot", true)) }
+    var flashlightOn by remember { mutableStateOf(prefs.getBoolean(FlashlightCard.KEY_ENABLED, true)) }
     var earbudsOn by remember {
         mutableStateOf(prefs.getBoolean("cast_earbuds", false) && EarbudsCard.hasPermission(context))
     }
@@ -377,6 +378,14 @@ fun HomeScreen(
                     ) {
                         privacyDotOn = it; prefs.edit().putBoolean("cast_privacy_dot", it).apply()
                         PrivacyCard.refresh()
+                    }
+                    GroupDivider()
+                    ToggleRow(
+                        IsleIcons.Flashlight, IsleColors.TileAmber, "Flashlight", flashlightOn,
+                        subtitle = "Card while it's on, tap to turn off",
+                    ) {
+                        flashlightOn = it; prefs.edit().putBoolean(FlashlightCard.KEY_ENABLED, it).apply()
+                        FlashlightCard.refresh()
                     }
                     GroupDivider()
                     // Scores only reach the island through Flashscore's own alerts, so point there.

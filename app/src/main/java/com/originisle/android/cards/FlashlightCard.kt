@@ -23,6 +23,9 @@ object FlashlightCard {
     /** Fixed cast id, next to [PrivacyCard.ID]. */
     const val ID = 35003
 
+    /** Its own switch under Cards. Off, the torch is still tracked so the camera dot ignores it. */
+    const val KEY_ENABLED = "cast_flashlight"
+
     private val handler = Handler(Looper.getMainLooper())
     private var app: Context? = null
     private val torchesOn = mutableSetOf<String>()
@@ -59,7 +62,7 @@ object FlashlightCard {
         app = null
     }
 
-    /** The casting switch changed: put the card up or take it down to match. */
+    /** A switch changed (casting, or the card's own): put the card up or take it down to match. */
     fun refresh() = update()
 
     /** From the card's button: switch every lit torch off. The callback then takes the card down. */
@@ -72,7 +75,8 @@ object FlashlightCard {
 
     private fun update() {
         val context = app ?: return
-        val enabled = context.getSharedPreferences(PREFS_NAME, 0).getBoolean("cast_notifications", false)
+        val prefs = context.getSharedPreferences(PREFS_NAME, 0)
+        val enabled = prefs.getBoolean("cast_notifications", false) && prefs.getBoolean(KEY_ENABLED, true)
         val on = enabled && torchesOn.isNotEmpty()
         if (on == showing) return
         showing = on

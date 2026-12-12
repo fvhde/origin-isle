@@ -57,6 +57,10 @@ object IsleIcons {
         "camera", "M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3z",
         circle(12f, 13f, 3f),
     )
+    val Flashlight = stroke(
+        "flashlight", "M18 6c0 2-2 2-2 4v10a2 2 0 0 1-2 2h-4a2 2 0 0 1-2-2V10c0-2-2-2-2-4V2h12z",
+        "M6 6h12", "M12 12v.01",
+    )
 
     val Cat = stroke(
         "cat", "M12 20c-4.4 0-8-2.9-8-7.3V4l4.2 3.3h7.6L20 4v8.7c0 4.4-3.6 7.3-8 7.3Z",
