@@ -14,8 +14,12 @@ class LiveMatch(val id: String) {
 
     enum class Moment { GOAL, RED_CARD }
 
-    /** A goal or red card on the big card's list under its side: "⚽ Magalhães 63'". */
-    class Mark(val side: Side, val red: Boolean, var player: String?, var minute: String?)
+    /**
+     * A goal or red card on the big card's list under its side: "⚽ Magalhães 63'". [number]: which
+     * of its side's goals it was (the side's score with it), so one taken back goes when the score
+     * drops below it, and a scorer named again (corrected) lands on the right one.
+     */
+    class Mark(val side: Side, val red: Boolean, var player: String?, var minute: String?, val number: Int = 0)
 
     var home = ""
     var away = ""
@@ -130,10 +134,8 @@ class LiveMatch(val id: String) {
                 val named = e.player?.let(::shortPlayer)
                 scorerLearned = named != null && (!isRepeat || scorer == null) && at - goalAt < SCORER_WAIT_MS
                 if (!isRepeat || named != null) scorer = named
-                e.side?.let { side ->
-                    if (!isRepeat) marks += Mark(side, red = false, named, e.minute.takeIf { named != null })
-                    else if (named != null) lastGoal(side)?.takeIf { it.player == null }?.let { it.player = named; it.minute = e.minute }
-                }
+                // A new goal is its side's next one; the same goal again may name (or rename) its scorer.
+                e.side?.let { side -> noteGoal(side, named, e.minute, byMinute = isRepeat) }
                 val who = named ?: sideName(e.side)
                 highlight = listOfNotNull(emoji ?: "⚽", who.ifBlank { null }, e.minute?.takeIf { e.player != null })
                     .joinToString(" ")
@@ -144,17 +146,9 @@ class LiveMatch(val id: String) {
                 started = true
                 e.side?.let { highlightSide = it }
                 e.player?.let { scorerLearned = scorer == null; scorer = shortPlayer(it) }
-                (e.side ?: highlightSide)?.let { side ->
-                    val named = e.player?.let(::shortPlayer)
-                    val mark = lastGoal(side)?.takeIf { it.player == null || it.player == named }
-                    if (mark != null) {
-                        mark.player = named ?: mark.player
-                        mark.minute = e.minute ?: mark.minute
-                    } else if (marks.count { it.side == side && !it.red } < sideScore(side)) {
-                        // The goal's own alert never came: the scorer's line is all there is.
-                        marks += Mark(side, red = false, named, e.minute)
-                    }
-                }
+                // Names the scorer of a goal already seen (or corrects it: Fernández, then Haaland),
+                // or is all there is of one whose own alert never came.
+                (e.side ?: highlightSide)?.let { side -> noteGoal(side, e.player?.let(::shortPlayer), e.minute, byMinute = true) }
                 highlight = listOfNotNull(emoji ?: "⚽", e.player?.let(::shortPlayer), e.minute).joinToString(" ")
                 e.minute?.let { m -> parseMinute(m)?.let { (min, half) -> setClock(at, min, half) } }
                 if (scorerLearned) moment = Moment.GOAL
@@ -187,19 +181,30 @@ class LiveMatch(val id: String) {
             Kind.FINISHED -> { finished = true; inBreak = false }
             Kind.SCORE -> started = true
         }
-        // A goal taken back (VAR): fewer goals than marks drops the last ones on that side.
+        // A goal taken back (VAR): the side's score went below it. Seen or not, from the start of
+        // the match or only since the app (re)started, the goal's number says it.
         if (format != Format.SETS && format != Format.RUNS) {
-            for (side in Side.entries) {
-                while (marks.count { it.side == side && !it.red } > sideScore(side)) {
-                    marks.removeAt(marks.indexOfLast { it.side == side && !it.red })
-                }
-            }
+            marks.removeAll { !it.red && it.number > sideScore(it.side) }
         }
         // The same event again (now with its crests, or its scorer): an update, not a new moment.
         return moment.takeUnless { isRepeat && !scorerLearned }
     }
 
-    private fun lastGoal(side: Side): Mark? = marks.lastOrNull { it.side == side && !it.red }
+    /**
+     * The goal [side] just scored, or one already listed: found by its minute ([byMinute], when the
+     * alert is about a goal already seen), else by its number. A name given replaces the one it had.
+     */
+    private fun noteGoal(side: Side, player: String?, minute: String?, byMinute: Boolean) {
+        val number = sideScore(side)
+        val goals = marks.filter { it.side == side && !it.red }
+        val mark = minute?.takeIf { byMinute }?.let { m -> goals.lastOrNull { it.minute == m } }
+            ?: goals.lastOrNull { it.number == number }
+        when {
+            mark == null -> if (number > 0) marks += Mark(side, red = false, player, minute, number)
+            player != null -> { mark.player = player; mark.minute = minute ?: mark.minute }
+            mark.minute == null -> mark.minute = minute
+        }
+    }
 
     private fun sideScore(side: Side) = if (side == Side.HOME) homeScore else awayScore
 

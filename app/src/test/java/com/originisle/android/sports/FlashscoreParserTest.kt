@@ -20,6 +20,14 @@ class FlashscoreParserTest {
         assertEquals(Format.GOALS, e.format); assertEquals("⚽", e.emoji)
     }
 
+    @Test fun goalTakenBackIsNoGoal() {
+        for (text in listOf("⚽ Goal disallowed. 1 - 4", "Goal cancelled (VAR) 1 - 4", "⚽ But refusé 1 - 4")) {
+            val e = p("Brentford - Newcastle", text)
+            assertEquals(text, Kind.SCORE, e.kind)
+            assertEquals(4, e.awayScore)
+        }
+    }
+
     @Test fun footballGoalAway() {
         val e = p("Palmeiras U20 - Santos U20", "⚽ Goal! 1 - [2]")
         assertEquals(1, e.homeScore); assertEquals(2, e.awayScore); assertEquals(Side.AWAY, e.side)

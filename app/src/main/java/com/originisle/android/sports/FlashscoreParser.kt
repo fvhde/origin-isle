@@ -15,6 +15,12 @@ package com.originisle.android.sports
  */
 object FlashscoreParser {
 
+    /** "Goal disallowed", "goal cancelled", "but refusé"… */
+    private val TAKEN_BACK = listOf(
+        "disallowed", "cancelled", "canceled", "ruled out", "overturned", "no goal",
+        "annulé", "annule", "refusé",
+    )
+
     enum class Side { HOME, AWAY }
 
     /** PRE_MATCH: lineups or a reminder, sent before kick-off; the match isn't on yet. */
@@ -109,6 +115,8 @@ object FlashscoreParser {
             PRE_MATCH.any { lower.contains(it) } -> Kind.PRE_MATCH
             listOf("finished", "final result", "terminé", "termine", "fin du match", "after penalties", "after extra time")
                 .any { lower.contains(it) } -> Kind.FINISHED
+            // A goal taken back (VAR): only the score changes, nobody scored.
+            TAKEN_BACK.any { lower.contains(it) } -> Kind.SCORE
             cricket && lower.contains("wicket") -> Kind.WICKET
             lower.contains("red card") || lower.contains("carton rouge") || body.contains("🟥") -> Kind.RED_CARD
             listOf("goalscorer", "goal scorer", "buteur", "scorer").any { lower.contains(it) } -> Kind.GOALSCORER

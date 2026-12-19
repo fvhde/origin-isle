@@ -31,8 +31,8 @@ android {
         applicationId = "com.autonavi.minimap"
         minSdk = 34
         targetSdk = 36
-        versionCode = 30
-        versionName = "3.2.0"
+        versionCode = 31
+        versionName = "3.2.1"
     }
 
     signingConfigs {

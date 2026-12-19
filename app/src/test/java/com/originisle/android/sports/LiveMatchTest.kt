@@ -84,6 +84,32 @@ class LiveMatchTest {
         assertEquals("⚽ Magalhães 63'", m.markLines(FlashscoreParser.Side.HOME))
     }
 
+    @Test fun goalTakenBackAfterARestart() {
+        val m = LiveMatch("x")
+        // The app (re)started mid-match: the first goal it sees is Newcastle's fifth.
+        m.on("Brentford - Newcastle", "⚽ Goal! 1 - [5]", 0)
+        m.on("Brentford - Newcastle", "⚽ Goalscorer: Alexander Isak (78') 1 - [5]", 30_000)
+        assertEquals("⚽ Isak 78'", m.markLines(FlashscoreParser.Side.AWAY))
+        // VAR: no goal. Back to 1 - 4, and the fifth goal leaves the list.
+        m.on("Brentford - Newcastle", "⚽ Goal disallowed. 1 - 4", 120_000)
+        assertEquals(4, m.awayScore)
+        assertEquals("", m.markLines(FlashscoreParser.Side.AWAY))
+    }
+
+    @Test fun scorerCorrected() {
+        val m = LiveMatch("x")
+        m.on("Manchester City - Hull", "⚽ 23' Goal! [1] - 0 Enzo Fernández", 0)
+        assertEquals("⚽ Fernández 23'", m.markLines(FlashscoreParser.Side.HOME))
+        // Flashscore changes its mind: the same goal, another scorer.
+        m.on("Manchester City - Hull", "⚽ Goalscorer: Erling Haaland (23') [1] - 0", 60_000)
+        assertEquals("⚽ Haaland 23'", m.markLines(FlashscoreParser.Side.HOME))
+        m.on("Manchester City - Hull", "⚽ 23' Goal! [1] - 0 Phil Foden", 90_000)
+        assertEquals("⚽ Phil Foden 23'", m.markLines(FlashscoreParser.Side.HOME))
+        // A second goal is a second line.
+        m.on("Manchester City - Hull", "⚽ 51' Goal! [2] - 0 Erling Haaland", 120_000)
+        assertEquals("⚽ Phil Foden 23'\n⚽ Haaland 51'", m.markLines(FlashscoreParser.Side.HOME))
+    }
+
     @Test fun basketballQuarters() {
         val m = LiveMatch("x")
         m.on("Virtus Bologna - Verona", "End of 1st quarter. 20 - 18", 0)
