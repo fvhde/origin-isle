@@ -5,6 +5,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.Color
 import android.graphics.drawable.Icon
 import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
@@ -13,12 +14,16 @@ import android.os.Handler
 import android.os.Looper
 import android.service.notification.StatusBarNotification
 import android.util.Log
+import android.util.TypedValue
+import android.view.View
+import android.widget.RemoteViews
 import androidx.core.app.NotificationCompat
 import com.originisle.android.MainActivity
 import com.originisle.android.R
 import com.originisle.android.island.OriginIslandConstants
 import com.originisle.android.island.PlaygroundService
 import com.originisle.android.service.NotificationCastListener
+import com.originisle.android.service.SystemTimer
 import com.originisle.android.sports.FlashscoreImages
 import com.originisle.android.sports.FlashscoreParser
 import com.originisle.android.sports.FlashscoreShare
@@ -45,6 +50,9 @@ import java.util.concurrent.ConcurrentHashMap
  *
  * Flashscore posts one notification per match (tagged with its match id) and replaces it on every
  * event; [onNotification] turns each one into an update of the same card.
+ *
+ * Where the island draws our own layouts ([BigCards]), the big card is a scoreboard: both crests,
+ * the score large, the clock, each side's scorers and red cards, the quarters or sets.
  */
 object ScoreCard {
 
@@ -61,6 +69,8 @@ object ScoreCard {
     private const val FINAL_FRESH_MS = 2 * 60 * 1000L
     /** How long a goal holds the pill, counted from when it's actually sent. */
     private const val MOMENT_MS = 5_000L
+    /** The system's timer ([SystemTimer]) a little after the app's own, which wins when awake. */
+    private const val TIMER_SLACK_MS = 700L
     /**
      * vivo's island ignores an update that comes less than ~10 s after the previous one (the data
      * changes, the island doesn't), so one card is never sent more often than this; anything in
@@ -78,6 +88,9 @@ object ScoreCard {
     /** When the post that brings a new card forward is sent once more, in case vivo dropped it. */
     private const val PROMOTE_RETRY_MS = 7_000L
 
+
+    /** The big card's colour for a lost side's score. */
+    private val LOST = Color.parseColor("#66FFFFFF")
 
     private val handler = Handler(Looper.getMainLooper())
     private val matches = ConcurrentHashMap<String, LiveMatch>()
@@ -261,6 +274,7 @@ object ScoreCard {
 
     private fun stepDown(context: Context, card: Card) {
         handler.removeCallbacksAndMessages(card)
+        BigCards.unwatch(context, bigName(card.id))
         card.dismissed = true
         card.sendScheduled = false
         card.pendingForce = false
@@ -270,6 +284,22 @@ object ScoreCard {
         card.lastSent = 0
         card.postedAt = 0
         cancel(context, card.id)
+    }
+
+    /** The goal's few seconds are over: back to the score, whichever timer got here first. */
+    private fun endMoment(context: Context, tag: String, card: Card) {
+        if (cards[tag] !== card || card.moment == null) return
+        SystemTimer.cancel(context, card.id)
+        card.moment = null
+        post(context, tag, force = false)
+        if (card.sendScheduled) {
+            // Held back by the gap between posts: kept by the system too.
+            val wait = (card.lastSent + MIN_GAP_MS - System.currentTimeMillis()).coerceAtLeast(0)
+            SystemTimer.schedule(context, card.id, wait + TIMER_SLACK_MS) {
+                if (cards[tag] === card && !card.dismissed) send(context, tag)
+            }
+        }
+        scheduleFinalClear(context, tag)
     }
 
     private fun scheduleFinalClear(context: Context, tag: String) {
@@ -333,12 +363,9 @@ object ScoreCard {
         } else if (moment != null) {
             if (card.momentShownAt == 0L) {
                 card.momentShownAt = now
-                handler.postDelayed({
-                    if (cards[tag] !== card) return@postDelayed
-                    card.moment = null
-                    post(context, tag, force = false)
-                    scheduleFinalClear(context, tag)
-                }, token(tag), MOMENT_MS)
+                handler.postDelayed({ endMoment(context, tag, card) }, token(tag), MOMENT_MS)
+                // vivo may have frozen the app by then, and the goal would stay up until it wakes.
+                SystemTimer.schedule(context, card.id, MOMENT_MS + TIMER_SLACK_MS) { endMoment(context, tag, card) }
             } else if (now - card.momentShownAt >= MOMENT_MS) {
                 moment = null
             }
@@ -387,6 +414,8 @@ object ScoreCard {
             putExtra("oi_new_node", card.node)
             putExtra("oi_dismiss_when_kill", true)
             putExtra("oi_keep_duration", 0)
+            // After the final whistle the card goes a minute later, even if the app is frozen then.
+            if (match.finished) putExtra("oi_timeout_ms", FINAL_CLEAR_MS + TIMER_SLACK_MS)
             putExtra("click_resp", card.click ?: openApp(context, card.id))
 
             when {
@@ -465,8 +494,107 @@ object ScoreCard {
                 }
             }
         }
+        if (BigCards.enabled(context)) {
+            val name = bigName(card.id)
+            val watched = BigCards.watch(context, name, card.id) { ctx, open -> if (open) openBig(ctx, tag) }
+            val views = bigCard(context, match, card, status, moment, card.click ?: openApp(context, card.id))
+            BigCards.dress(context, intent, name, views, BigCards.isOpen(context, name), watched)
+        }
         runCatching { context.startService(intent) }.onFailure { Log.w(TAG, "post failed", it) }
     }
+
+    private fun bigName(id: Int) = "originisle_score_$id"
+
+    /** The pill was tapped: open the big card now, not at the next moment vivo takes an update. */
+    private fun openBig(context: Context, tag: String) {
+        val card = cards[tag] ?: return
+        if (!card.dismissed) send(context, tag)
+    }
+
+    private fun bigCard(
+        context: Context, match: LiveMatch, card: Card, status: String, moment: LiveMatch.Moment?,
+        click: PendingIntent,
+    ): RemoteViews = RemoteViews(context.packageName, R.layout.island_card_score).apply {
+        val live = !match.finished && !match.inBreak
+        // Under the score, how the match stands: the clock or period while it runs (63', Q3,
+        // Set 3), "Live" when there's none to show.
+        val clock = status.takeIf { live && it.isNotBlank() && it != "Live" }
+        val (pill, text) = when {
+            moment == LiveMatch.Moment.GOAL -> R.drawable.card_goal to "${match.emoji ?: "⚽"} Goal!"
+            moment == LiveMatch.Moment.RED_CARD -> R.drawable.card_live to "🟥 Red card"
+            live -> R.drawable.card_live to (clock ?: "Live")
+            match.finished -> R.drawable.card_pill to if (match.isFootball) "Full time" else "Final"
+            status == "HT" -> R.drawable.card_pill to "Half-time"
+            else -> R.drawable.card_pill to status.ifBlank { "Break" }
+        }
+        setInt(R.id.sc_state, "setBackgroundResource", pill)
+        setTextViewText(R.id.sc_state_text, text)
+        setViewVisibility(R.id.sc_state_dot, if (live && moment == null) View.VISIBLE else View.GONE)
+        crest(R.id.sc_home_crest, card.images.home)
+        crest(R.id.sc_away_crest, card.images.away)
+        setTextViewText(R.id.sc_home_name, FlashscoreParser.shortName(match.home))
+        setTextViewText(R.id.sc_away_name, FlashscoreParser.shortName(match.away))
+
+        val runs = match.format == Format.RUNS
+        // Cricket's runs ("165/4") are long: smaller, and the overs go under the names.
+        val (hs, aws) = if (runs) match.pillScores() else match.scoreTexts()
+        setTextViewText(R.id.sc_home_score, hs)
+        setTextViewText(R.id.sc_away_score, aws)
+        if (runs) {
+            setTextViewTextSize(R.id.sc_home_score, TypedValue.COMPLEX_UNIT_SP, 14f)
+            setTextViewTextSize(R.id.sc_away_score, TypedValue.COMPLEX_UNIT_SP, 14f)
+            setTextViewTextSize(R.id.sc_dash, TypedValue.COMPLEX_UNIT_SP, 12f)
+            setTextViewText(R.id.sc_dash, "–")
+        }
+        // Over: the loser's score dims, as on a scoreboard.
+        val h = hs.toIntOrNull()
+        val a = aws.toIntOrNull()
+        if (match.finished && !runs && h != null && a != null && h != a) {
+            setTextColor(if (h < a) R.id.sc_home_score else R.id.sc_away_score, LOST)
+        }
+
+        val (homeMarks, awayMarks) = if (runs) {
+            overs(match.homeText) to overs(match.awayText)
+        } else {
+            match.markLines(Side.HOME) to match.markLines(Side.AWAY)
+        }
+        val marks = homeMarks.isNotBlank() || awayMarks.isNotBlank()
+        setTextViewText(R.id.sc_home_marks, homeMarks)
+        setTextViewText(R.id.sc_away_marks, awayMarks)
+        setViewVisibility(R.id.sc_marks, if (marks) View.VISIBLE else View.GONE)
+
+        // Quarters and sets; for the rest the last thing that happened, when no list says it.
+        val detail = when {
+            match.format == Format.POINTS && match.periodScores.isNotEmpty() -> periodLine(match)
+            match.format == Format.SETS || match.format == Format.POINTS -> match.topLine()
+            runs || !marks -> match.highlight
+            else -> null
+        }
+        setTextViewText(R.id.sc_detail, detail.orEmpty())
+        setViewVisibility(R.id.sc_detail, if (detail.isNullOrBlank()) View.GONE else View.VISIBLE)
+        setOnClickPendingIntent(R.id.sc_root, click)
+    }
+
+    /** "Q1 28-24 · Q2 24-31": the big card has room to say which period each score is. */
+    private fun periodLine(match: LiveMatch): String {
+        val letter = when (match.periodWord) {
+            "quarter" -> "Q"
+            "period" -> "P"
+            else -> null
+        }
+        return match.periodScores.mapIndexed { i, (h, a) ->
+            listOfNotNull(letter?.let { "$it${i + 1}" }, "$h-$a").joinToString(" ")
+        }.joinToString("  ·  ")
+    }
+
+    private fun RemoteViews.crest(id: Int, icon: Icon?) {
+        if (icon != null) setImageViewIcon(id, icon)
+        setViewVisibility(id, if (icon != null) View.VISIBLE else View.INVISIBLE)
+    }
+
+    /** "165/4 (19.3)" -> "19.3 overs"; blank when the side hasn't batted or no overs are given. */
+    private fun overs(text: String?): String =
+        text?.substringAfter(" (", "")?.removeSuffix(")")?.takeIf { it.isNotBlank() }?.let { "$it overs" }.orEmpty()
 
     // --- shared from Flashscore --------------------------------------------------------------
 
@@ -565,7 +693,9 @@ object ScoreCard {
     fun clear(context: Context, tag: String) {
         forget(context, tag)
         val card = cards.remove(tag)
+        card?.let { SystemTimer.cancel(context, it.id) }
         card?.let { handler.removeCallbacksAndMessages(it) }
+        BigCards.unwatch(context, bigName(card?.id ?: castId(tag)))
         handler.removeCallbacksAndMessages(token(tag))
         tokens.remove(tag)
         cancel(context, card?.id ?: castId(tag))

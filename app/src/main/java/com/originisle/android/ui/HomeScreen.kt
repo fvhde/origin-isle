@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.originisle.android.cards.CatCard
 import com.originisle.android.cards.ChargingCard
+import com.originisle.android.cards.BigCards
 import com.originisle.android.cards.EarbudsCard
 import com.originisle.android.cards.FlashlightCard
 import com.originisle.android.cards.PrivacyCard
@@ -89,6 +90,9 @@ fun HomeScreen(
     var chargingKeep by remember { mutableStateOf(prefs.getBoolean("cast_charging_keep", false)) }
     var privacyDotOn by remember { mutableStateOf(prefs.getBoolean("cast_privacy_dot", true)) }
     var flashlightOn by remember { mutableStateOf(prefs.getBoolean(FlashlightCard.KEY_ENABLED, true)) }
+    // Only on islands that draw our own cards; elsewhere there's nothing to choose.
+    val bigCardsHere = remember { BigCards.available(context) }
+    var bigCards by remember { mutableStateOf(BigCards.mode(context)) }
     var earbudsOn by remember {
         mutableStateOf(prefs.getBoolean("cast_earbuds", false) && EarbudsCard.hasPermission(context))
     }
@@ -331,6 +335,37 @@ fun HomeScreen(
             ) {
                 SectionLabel("Cards")
                 GroupCard {
+                    if (bigCardsHere) {
+                        SettingRow(
+                            IsleIcons.BigCard, IsleColors.TileBlue, "Big cards",
+                            subtitle = when (bigCards) {
+                                BigCards.MODE_OPEN -> "Earbuds, charging, codes and payments open by themselves; the rest on a tap"
+                                BigCards.MODE_OFF -> "vivo's cards, as before"
+                                else -> "Tap the island for a big card: scores, payments, rides, music and more"
+                            },
+                        )
+                        Row(
+                            Modifier.padding(start = 62.dp, end = 16.dp, bottom = 14.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            listOf(
+                                BigCards.MODE_TAP to "On tap",
+                                BigCards.MODE_OPEN to "Auto",
+                                BigCards.MODE_OFF to "Off",
+                            ).forEach { (mode, label) ->
+                                ChoiceChip(
+                                    label,
+                                    selected = bigCards == mode,
+                                    onClick = {
+                                        bigCards = mode
+                                        prefs.edit().putString(BigCards.KEY_MODE, mode).apply()
+                                    },
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                        }
+                        GroupDivider()
+                    }
                     ToggleRow(
                         IsleIcons.Key, IsleColors.TileBlue, "Login codes", otpOn,
                         subtitle = "Show the code, tap to copy",

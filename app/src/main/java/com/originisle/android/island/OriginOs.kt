@@ -1,5 +1,6 @@
 package com.originisle.android.island
 
+import android.content.Context
 import android.os.Build
 
 /**
@@ -20,6 +21,30 @@ object OriginOs {
     val hasButtonRow: Boolean get() = hasButtonRow(version)
 
     internal fun hasButtonRow(version: Int) = version == 0 || version >= 16
+
+    /**
+     * A card in our own layout (template 7, a RemoteViews) opens as the big island card since the
+     * island that came with OriginOS 7's December 2026 update (SystemUIPlugin 17.0.9.51). Older
+     * islands were never seen drawing one, so there cards keep vivo's own layouts.
+     */
+    fun hasCustomCard(context: Context): Boolean = hasCustomCard(islandVersion(context))
+
+    internal fun hasCustomCard(islandVersion: Long) = islandVersion >= CUSTOM_CARD_ISLAND
+
+    private const val CUSTOM_CARD_ISLAND = 170_090_051L
+    private const val ISLAND_PACKAGE = "com.vivo.systemuiplugin"
+
+    /** The island's version; it only changes with a system update, which restarts us anyway. */
+    @Volatile private var islandVersion = -1L
+
+    private fun islandVersion(context: Context): Long {
+        if (islandVersion < 0) {
+            islandVersion = runCatching {
+                context.packageManager.getPackageInfo(ISLAND_PACKAGE, 0).longVersionCode
+            }.getOrDefault(0L)
+        }
+        return islandVersion
+    }
 
     internal fun parse(prop: String?, display: String?): Int {
         prop?.trim()?.substringBefore('.')?.toIntOrNull()?.let { return it }

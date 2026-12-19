@@ -14,6 +14,9 @@ class LiveMatch(val id: String) {
 
     enum class Moment { GOAL, RED_CARD }
 
+    /** A goal or red card on the big card's list under its side: "⚽ Magalhães 63'". */
+    class Mark(val side: Side, val red: Boolean, var player: String?, var minute: String?)
+
     var home = ""
     var away = ""
     var homeScore = 0
@@ -40,6 +43,8 @@ class LiveMatch(val id: String) {
     var scorer: String? = null
     /** Post time of the last notification applied (redeliveries carry the same one). */
     var lastPost = 0L
+    /** Goals and red cards so far, oldest first. Only what Flashscore said: a missed alert is missing. */
+    val marks = mutableListOf<Mark>()
 
     /**
      * Whether the last notification applied was the same event as the one before. Flashscore
@@ -125,6 +130,10 @@ class LiveMatch(val id: String) {
                 val named = e.player?.let(::shortPlayer)
                 scorerLearned = named != null && (!isRepeat || scorer == null) && at - goalAt < SCORER_WAIT_MS
                 if (!isRepeat || named != null) scorer = named
+                e.side?.let { side ->
+                    if (!isRepeat) marks += Mark(side, red = false, named, e.minute.takeIf { named != null })
+                    else if (named != null) lastGoal(side)?.takeIf { it.player == null }?.let { it.player = named; it.minute = e.minute }
+                }
                 val who = named ?: sideName(e.side)
                 highlight = listOfNotNull(emoji ?: "⚽", who.ifBlank { null }, e.minute?.takeIf { e.player != null })
                     .joinToString(" ")
@@ -135,6 +144,17 @@ class LiveMatch(val id: String) {
                 started = true
                 e.side?.let { highlightSide = it }
                 e.player?.let { scorerLearned = scorer == null; scorer = shortPlayer(it) }
+                (e.side ?: highlightSide)?.let { side ->
+                    val named = e.player?.let(::shortPlayer)
+                    val mark = lastGoal(side)?.takeIf { it.player == null || it.player == named }
+                    if (mark != null) {
+                        mark.player = named ?: mark.player
+                        mark.minute = e.minute ?: mark.minute
+                    } else if (marks.count { it.side == side && !it.red } < sideScore(side)) {
+                        // The goal's own alert never came: the scorer's line is all there is.
+                        marks += Mark(side, red = false, named, e.minute)
+                    }
+                }
                 highlight = listOfNotNull(emoji ?: "⚽", e.player?.let(::shortPlayer), e.minute).joinToString(" ")
                 e.minute?.let { m -> parseMinute(m)?.let { (min, half) -> setClock(at, min, half) } }
                 if (scorerLearned) moment = Moment.GOAL
@@ -148,6 +168,9 @@ class LiveMatch(val id: String) {
                 }
                 highlight = listOfNotNull("🟥", e.player?.let(::shortPlayer) ?: sideName(e.side), e.minute).joinToString(" ")
                 moment = Moment.RED_CARD
+                // The team's name is no player: just the card and the minute on its side's list.
+                val player = e.player?.takeIf { it != home && it != away }?.let(::shortPlayer)
+                highlightSide?.let { if (!isRepeat) marks += Mark(it, red = true, player, e.minute) }
             }
             Kind.HALF_TIME -> { started = true; inBreak = true; period = maxOf(period, 1) }
             Kind.PERIOD_END -> {
@@ -164,8 +187,31 @@ class LiveMatch(val id: String) {
             Kind.FINISHED -> { finished = true; inBreak = false }
             Kind.SCORE -> started = true
         }
+        // A goal taken back (VAR): fewer goals than marks drops the last ones on that side.
+        if (format != Format.SETS && format != Format.RUNS) {
+            for (side in Side.entries) {
+                while (marks.count { it.side == side && !it.red } > sideScore(side)) {
+                    marks.removeAt(marks.indexOfLast { it.side == side && !it.red })
+                }
+            }
+        }
         // The same event again (now with its crests, or its scorer): an update, not a new moment.
         return moment.takeUnless { isRepeat && !scorerLearned }
+    }
+
+    private fun lastGoal(side: Side): Mark? = marks.lastOrNull { it.side == side && !it.red }
+
+    private fun sideScore(side: Side) = if (side == Side.HOME) homeScore else awayScore
+
+    /** One side's goals and red cards for the big card, a line each, the latest [max]. */
+    fun markLines(side: Side, max: Int = 4): String {
+        val mine = marks.filter { it.side == side }
+        val shown = mine.takeLast(max).map { m ->
+            val sign = if (m.red) "🟥" else (emoji ?: "⚽")
+            listOfNotNull(sign, m.player, m.minute).joinToString(" ")
+        }
+        val more = mine.size - shown.size
+        return (if (more > 0) listOf("+$more") else emptyList<String>()).plus(shown).joinToString("\n")
     }
 
     /** The current period's score at its end, as a difference from the ones before it. */

@@ -30,4 +30,11 @@ class OriginOsTest {
         // Can't tell: as before.
         assertTrue(OriginOs.hasButtonRow(0))
     }
+
+    @Test fun customCardFromDecember2026Island() {
+        assertFalse(OriginOs.hasCustomCard(0))
+        assertFalse(OriginOs.hasCustomCard(170_090_050))
+        assertTrue(OriginOs.hasCustomCard(170_090_051))
+        assertTrue(OriginOs.hasCustomCard(180_000_000))
+    }
 }

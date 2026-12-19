@@ -16,6 +16,7 @@ import android.util.Log
 import android.widget.RemoteViews
 import androidx.core.app.NotificationCompat
 import com.originisle.android.R
+import com.originisle.android.cards.BigCards
 import com.originisle.android.log.CastLog
 import com.originisle.android.service.IconCache
 import com.originisle.android.ui.PREFS_NAME
@@ -77,6 +78,7 @@ class PlaygroundService : Service() {
             OriginIslandConstants.TEMPLATE_PROGRESS_VISUAL,
             OriginIslandConstants.TEMPLATE_BUTTONS,
             OriginIslandConstants.TEMPLATE_DRIVING_NAVI,
+            OriginIslandConstants.TEMPLATE_NOTIF_CUSTOM,
         )
     }
 
@@ -98,6 +100,8 @@ class PlaygroundService : Service() {
     private val lastPosts = HashMap<Int, Intent>()
     // Cards OriginOS refused once: plain base card, no buttons, until they end.
     private val plainIds = HashSet<Int>()
+    // Cards whose own layout (template 7) OriginOS refused: the vivo card under it, until they end.
+    private val noCustomIds = HashSet<Int>()
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -220,6 +224,7 @@ class PlaygroundService : Service() {
         if (id == -1) return
         lastPosts[id] = intent
         val plain = id in plainIds
+        val noCustom = id in noCustomIds
 
         val scene = intent.getStringExtra("oi_scene").orEmptyOr("NAVIGATION")
         val title = intent.getStringExtra("title").orEmpty()
@@ -229,6 +234,13 @@ class PlaygroundService : Service() {
         val statusChip = intent.getStringExtra("status_chip_text").orEmpty()
 
         val template = intent.getIntExtra("oi_template", 0).let {
+            // Our own layout refused: the vivo card it was laid over (BigCards.dress).
+            if (it == OriginIslandConstants.TEMPLATE_NOTIF_CUSTOM && noCustom) {
+                intent.getIntExtra("oi_fallback_template", OriginIslandConstants.TEMPLATE_BASE)
+            } else {
+                it
+            }
+        }.let {
             when {
                 plain && it in FANCY_TEMPLATES -> OriginIslandConstants.TEMPLATE_BASE
                 // No button row on this OriginOS: the base card, its first button as the capsule.
@@ -283,6 +295,8 @@ class PlaygroundService : Service() {
         val islandNotify = intent.getBooleanExtra("oi_island_notify", false)
         val islandShowTime = intent.getIntExtra("oi_island_show_time", 0)
         val forceShow = intent.getBooleanExtra("oi_force_show", false)
+        val forceShowCard = !noCustom && intent.getBooleanExtra("oi_force_show_card", false)
+        val cardStaysOpen = intent.getBooleanExtra("oi_card_stays_open", false)
         val dismissWhenKill = intent.getBooleanExtra("oi_dismiss_when_kill", true)
         val keepScreenOn = intent.getBooleanExtra("oi_keep_screen_on", false)
         val disableInvert = intent.getBooleanExtra("oi_disable_invert", true)
@@ -296,7 +310,7 @@ class PlaygroundService : Service() {
         val progressState = if (intent.getBooleanExtra("progress_indeterminate", false)) 1 else 0
 
         val customTemplate: RemoteViews? =
-            intent.getParcelableExtra("oi_custom_template", RemoteViews::class.java)
+            if (noCustom) null else intent.getParcelableExtra("oi_custom_template", RemoteViews::class.java)
 
         // Icons: prefer the ones the listener captured for this cast id, else the app icon.
         val iconRes = intent.getIntExtra("icon_res", R.mipmap.ic_launcher_round)
@@ -364,6 +378,10 @@ class PlaygroundService : Service() {
             dismissWhenKill = dismissWhenKill,
             islandShowTime = islandShowTime,
             forceShow = forceShow,
+            forceShowCard = forceShowCard,
+            cardStaysOpen = cardStaysOpen,
+            callbackInfos = intent.getStringExtra("oi_callback_infos"),
+            pillClick = if (noCustom) null else intent.getParcelableExtra("oi_pill_click", PendingIntent::class.java),
             showRightIcon = showRightIcon,
             showLeftIcon = showLeftIcon,
             progressState = progressState,
@@ -421,7 +439,9 @@ class PlaygroundService : Service() {
         // card posters set — media, sports and any ongoing/call/progress GenericCard all mark
         // themselves live), and only when the user opted into a duration in Cast settings.
         val autoDismissSec = getSharedPreferences(PREFS_NAME, 0).getInt("cast_auto_dismiss_seconds", 0)
-        val hides = autoDismissSec > 0 && !isOngoing
+        // Nor while the user holds its big card open: it goes when they tap outside (BigCards).
+        val heldOpen = forceShowCard && cardStaysOpen
+        val hides = autoDismissSec > 0 && !isOngoing && !heldOpen
 
         activeIds.add(id)
         originScenes[id] = scene
@@ -429,7 +449,15 @@ class PlaygroundService : Service() {
         // The timer below stops while the phone sleeps, so a message that landed with the screen off
         // stayed up until it woke. The system's own timeout still runs then; a little later than
         // ours, so the animated end wins whenever the phone is awake.
-        val timeoutMs = if (hides) autoDismissSec * 1000L + TIMEOUT_SLACK_MS else 0L
+        // A card can ask for its own: vivo freezes a background app within seconds, and its
+        // timers with it, so a card that may stay up longer gets the system to take it down.
+        val ownTimeoutMs = intent.getLongExtra("oi_timeout_ms", 0L)
+        val timeoutMs = when {
+            ownTimeoutMs > 0 && hides -> minOf(ownTimeoutMs, autoDismissSec * 1000L + TIMEOUT_SLACK_MS)
+            ownTimeoutMs > 0 -> ownTimeoutMs
+            hides -> autoDismissSec * 1000L + TIMEOUT_SLACK_MS
+            else -> 0L
+        }
         postSuperX(id, iconRes, title, text, sourceApp, isOngoing, scene, bundle, timeoutMs)
         onCardPosted?.invoke(id)
 
@@ -457,6 +485,14 @@ class PlaygroundService : Service() {
         val last = lastPosts[id] ?: return
         val app = last.getStringExtra("source_app").orEmpty().ifBlank { "Origin Isle" }
         val title = last.getStringExtra("title").orEmpty()
+        if (last.getIntExtra("oi_template", 0) == OriginIslandConstants.TEMPLATE_NOTIF_CUSTOM && id !in noCustomIds) {
+            // Our own layout: vivo's card from here on, this one and the others (BigCards).
+            noCustomIds.add(id)
+            BigCards.onRefused()
+            CastLog.add(app, title, "big card refused by the island — shown as vivo's card", true)
+            readAndPost(last)
+            return
+        }
         val simpler = last.getIntExtra("oi_template", 0) in FANCY_TEMPLATES ||
             last.hasExtra("actions") || last.hasExtra("oi_button_titles")
         if (id in plainIds || !simpler) {
@@ -602,6 +638,7 @@ class PlaygroundService : Service() {
         originChangeRecord.remove(id)
         lastPosts.remove(id)
         plainIds.remove(id)
+        noCustomIds.remove(id)
         activeCardIds = activeIds.toSet()
         scheduleUngroup()
         // Keep the sceneCurrentId entry (now stale) so the NEXT different card clears this scene's
@@ -625,6 +662,7 @@ class PlaygroundService : Service() {
         sceneCurrentId.clear()
         lastPosts.clear()
         plainIds.clear()
+        noCustomIds.clear()
         val ids = activeIds.toList()
         activeIds.clear()
         activeCardIds = emptySet()

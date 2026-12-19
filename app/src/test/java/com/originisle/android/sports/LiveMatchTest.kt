@@ -61,6 +61,27 @@ class LiveMatchTest {
         assertEquals(FlashscoreParser.Side.HOME, m.highlightSide)
         assertEquals("🟥 Nyvelados 25'", m.highlight)
         assertEquals(null, m.on("Nyvelados - Dendele", "25' Red card - Nyvelados", 461_000))
+        // The big card's lists: each goal once, named when Flashscore named it; the red card (it
+        // names the team, not the player) as its minute.
+        assertEquals("⚽ Guilherme 23'\n⚽ Marcos MV 30'", m.markLines(FlashscoreParser.Side.AWAY))
+        assertEquals("🟥 25'", m.markLines(FlashscoreParser.Side.HOME))
+    }
+
+    @Test fun marksFollowTheScore() {
+        val m = LiveMatch("x")
+        m.on("Arsenal - Chelsea", "⚽ Match started. 0 - 0", 0)
+        m.on("Arsenal - Chelsea", "⚽ Goal! [1] - 0", min)
+        m.on("Arsenal - Chelsea", "⚽ Goalscorer: Gabriel Magalhães (63') [1] - 0", 2 * min)
+        assertEquals("⚽ Magalhães 63'", m.markLines(FlashscoreParser.Side.HOME))
+        // Only the scorer's line came for this one: it still makes the list.
+        m.on("Arsenal - Chelsea", "⚽ Goalscorer: Cole Palmer (71') 1 - [1]", 3 * min)
+        assertEquals("⚽ Cole Palmer 71'", m.markLines(FlashscoreParser.Side.AWAY))
+        // Taken back: the score goes down, and so does the list.
+        m.on("Arsenal - Chelsea", "⚽ Goal! 1 - [2]", 4 * min)
+        assertEquals(2, m.marks.count { it.side == FlashscoreParser.Side.AWAY })
+        m.on("Arsenal - Chelsea", "⚽ 1 - 1", 5 * min)
+        assertEquals("⚽ Cole Palmer 71'", m.markLines(FlashscoreParser.Side.AWAY))
+        assertEquals("⚽ Magalhães 63'", m.markLines(FlashscoreParser.Side.HOME))
     }
 
     @Test fun basketballQuarters() {

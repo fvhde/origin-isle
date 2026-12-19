@@ -2,7 +2,9 @@
 
 This is a distilled reference for vivo OriginOS's "atomic notification" (原子通知) system, known
 internally as **SuperX**. It's the mechanism behind the OriginIsland pill.
-Everything here was tested on vivo X200 Pro mini, OriginOS, Android 14/API 36.
+Everything here was tested on vivo X200 Pro mini, OriginOS, Android 14/API 36, unless a section
+says otherwise. §7 (custom cards) is from OriginOS 7's December 2026 update (`PD2419_A_17.2.15.3`,
+SystemUIPlugin 17.0.9.51).
 
 The full, verbatim bundle-key dictionary lives in
 [`OriginIslandConstants.kt`](../app/src/main/java/com/originisle/android/island/OriginIslandConstants.kt);
@@ -61,10 +63,11 @@ Top-level keys (`notification.superx.*`) plus four sub-bundles:
 | 3 | Text symmetry | `leftMain/leftSub · midIcon+midMsg · rightMain/rightSub` — the scoreboard layout, used for live scores. Also: `midMainType` 1 = icon / 2 = text (`midMainMsg`), `midTopMsg` (a line above the middle), `rightMainExtra` (drawn as a small red dot after the right name). Every text slot is a `SuperXChronometer`: a JSON `TimerFormat` (`base`, `countDown`, `started`, `elapsedFormatS/MS/HMS`…) ticks by itself, but past an hour it switches to the H:M:S format, so it can't show a football minute like `67'` |
 | 4 | Base | title + content + sub-text/capsule/progress/loading — the general-purpose card |
 | 5 | Navigation | one icon + a nav message string |
-| 6 | Custom | (present in the protocol; not used by this app) |
-| 7 | Custom RemoteViews | fully custom layout — **not supported on the test device** (`isSupportCustomFun` returns false) |
+| 6 | Custom | a vivo "quick app" card container (not used by this app) |
+| 7 | Custom RemoteViews | your own layout. Drawn on the island since SystemUIPlugin 17.0.9.51, see §7 |
 | 8 | Buttons | up to 3 filled buttons (icon + label + click) |
 | 9 | Driving navigation | highlighted/normal text pair + sub text |
+| 1000 | Flashlight panel | vivo's own flashlight card, see §7 |
 
 ### Right-island templates (`island.superx.rightTemplate`)
 
@@ -87,6 +90,12 @@ right: both names stacked, their set scores stacked opposite.
 Templates 5 and 9 exist for turn-by-turn navigation. `NavigationCard` posts template 9 unconditionally
 for any recognised navigation notification (Maps, anything with `CATEGORY_NAVIGATION`) — no toggle,
 it's the default path. Template 5 isn't posted by any card yet; only the in-app sample exists.
+
+Citymapper's trip is navigation too (`TRIP_CHANNELS`: its `trip-progress` channel, no category). Its
+notification has no title or text at all, only its own layout (`DecoratedCustomViewStyle`), so
+`CustomViewText` inflates that `RemoteViews` in the app, as the shade does, and reads its text views:
+`notification_title` "Ride 4 stops to", `notification_subtitle` "Bretagne", `notification_prediction`
+"(4 stops away)". The pill shows the stop and "4 stops"; with no maneuver arrow, the app's icon.
 
 Waze's driving card can't be supported: its sole notification is a foreground-service notice ("Waze /
 Running. Tap to open.") with no subtext, no large icon and all three RemoteViews slots null, identical
@@ -180,3 +189,121 @@ Combining these (spinner → tick, a beat apart, same card id) is how this app f
 - **A notification channel's importance cannot be raised after creation.** If you shipped a channel at
   `LOW` and need `HIGH`, you must create a channel under a new id — Android has no API to change an
   existing channel's importance.
+
+## 7. Custom cards (template 7) and the flashlight card
+
+### Your own layout
+
+Since the island that came with OriginOS 7's December 2026 update (SystemUIPlugin 17.0.9.51), a
+template 7 card opens as the big island card drawn from a `RemoteViews` the app sends. Nothing else
+changes: same tag, scene (`NAVIGATION`), channel and pill keys as any other card.
+
+- **Where the layout goes**: `notification.superx.customTemplate` (a `RemoteViews`). For a card
+  posted with `notification.superx.islandNotify = true` the island reads
+  `island.superx.customTemplate` inside the island bundle instead, with `island.superx.template = 7`.
+  (`CustomSuperXTemplate.applyContent` in `SystemUIPlugin.apk`.)
+- **`isSupportCustomFun(pkg, scene)` still returns false** for our package. The island doesn't ask
+  it, so it doesn't tell you anything. The app goes by the island's version instead
+  (`OriginOs.hasCustomCard`). A card the island refuses goes up again as the vivo card it was laid
+  over (`oi_fallback_template`), and the app stops posting its own layouts until it restarts
+  (`PlaygroundService.onRejected`, `BigCards.onRefused`). Older islands were never seen drawing one.
+- **Size**: about the full width of the screen; the height is whatever the layout wraps to. With no
+  background, the island's own black card shows through, corners included.
+- **What a layout may hold**: only what `RemoteViews` allows (`LinearLayout`, `FrameLayout`,
+  `ImageView`, `TextView`, `ProgressBar`, `Button`, `Chronometer`…). No custom views and no drag
+  gestures, so nothing like vivo's flashlight slider.
+- **No theme attributes**: the layout is inflated in SystemUI, so `?attr/…` (even the
+  `?colorControlNormal` tint of a vector) doesn't resolve as in the app. Use plain colours and
+  explicit styles (`@android:style/Widget.Material.ProgressBar.Horizontal`).
+- **Taps work**: `setOnClickPendingIntent` on any view fires; a broadcast doesn't close the card.
+- **Redraws need a text change**: the island only refreshes a card whose text changed, the same
+  rule as the pill (§6). A post that changes nothing but the `RemoteViews` is ignored, so toggle a
+  zero-width space in the content text, as `CatCard` and `BigCards.dress` do. Then it `reapply`s
+  the new `RemoteViews` to the views it has, no fade, by the next frame or so. The other way round,
+  a card posted often (the media card, every second) keeps the same text while nothing on it
+  changed, and the island skips it.
+- **A `Chronometer` ticks by itself** in the card, so a running time needs no redraw: the media
+  card's elapsed time is one.
+- **No animation**: an `<animation-list>` in an `ImageView` stays on its first frame. Only the pill's
+  icon slot plays one (§6).
+
+### Opening the big card on a tap, or by itself
+
+By default a template 7 card opens like any other: the pill first, the big card when it's tapped.
+`island.superx.islandClick = 1` changes the tap: the island sends `island.superx.clickResp` (and
+`island.superx.rightInfo.clickResp` for the right side) instead of opening the card, and the app
+opens it with `forceShowCard`. A tap reaches the app even when vivo has frozen it (below); the
+island opening the card by itself doesn't, so the app couldn't keep it open.
+
+`island.superx.forceShowCard = true` in the island bundle opens the big card on arrival, the way
+vivo's AirPods card does, instead of only the pill. It isn't limited to system apps.
+
+| Key | Meaning |
+|---|---|
+| `island.superx.forceShowCard` | open the big card |
+| `island.superx.forceShowCardInt` | 0: folds back to the pill after 5 s, and opens only as the pill while the status bar is hidden or the phone is locked. 1: an "enhanced" card, vivo's flashlight card's kind: stays open until a tap outside it or the phone locks, goes ahead of other islands, opens over full-screen apps too, still not on the lock screen unless `island.superx.forceShowCard.keyguard` |
+| `island.superx.collapseByOutsideClick` | a tap outside folds it back to the pill |
+| `island.superx.callbackInfos` | a name for the card in what the island reports (below) |
+
+With `forceShowCardInt = 0` the island folds the card after 5 s (`AtomIslandsDataController`),
+whatever the app posts meanwhile; with 1 it never starts that timer. Either way a redraw (text
+changed) posted without `forceShowCard` folds an open card at once, so send it with every post
+while the card should stay open.
+
+**Knowing when it folds.** The island writes its state to two secure settings any app can read and
+watch with a `ContentObserver`: `current_island_state` (4 while a big card is open, 2 a pill, 0
+nothing) and `island_state_json`, the last change: `{"sourcePackageName", "callbackInfos",
+"state", "islandBaseState", "reason", "regionLeft"...}`. A card of yours has just opened when the
+first is 4 and the second has `"state": 2` and names your package and `callbackInfos`. (Its
+`vivo.intent.action.ISLAND_STATE_CHANGED` broadcast, which vivo's flashlight card follows, needs
+a signature permission.)
+
+**vivo freezes the app.** A background app's process is frozen (`cgroup.freeze`) anywhere from
+3 s to a minute after it last did something, foreground service or not. Frozen, it gets nothing:
+`Handler` timers stop, `ContentObserver` calls are dropped (not delivered on thaw), a
+`JobScheduler` content-trigger job waits for the bind, and an `AlarmManager` alarm stays overdue.
+What does wake it: a tap on one of its `PendingIntent`s (card buttons, `islandClick = 1`), a
+notification the listener receives, a system broadcast.
+
+So for a card of ours:
+
+- **Ending**: a card that goes some time after its last post carries
+  `Notification.Builder.setTimeoutAfter`, which the system runs frozen or not; `PlaygroundService`
+  takes it as `oi_timeout_ms`. The app's own timer ends it sooner when it's awake.
+- **A fold while frozen**: while one of our cards is open, `BigCards` wakes the app every 5 s on
+  a `SystemTimer` (below) to look at the island again, so the fold is seen within seconds and the
+  card goes as it should. The notification listener also looks on every notification
+  (`BigCards.onIslandChanged`), and a card that arrives catches up quietly first (`BigCards.sync`),
+  so a stale "open" doesn't fold the new one. Failing all that, an open card that ends by itself
+  carries a 1-minute timeout from its last post or tap.
+
+- **A card that went** (its timeout, a swipe, "Stop all") is forgotten before the island is
+  looked at again (`BigCards.cardGone`, from the listener's removal): otherwise the fold that
+  follows would post it once more.
+- **A card that has to change later** (a goal's few seconds on the pill ending) can't count on
+  a `Handler`. It also posts a quiet notification (`SystemTimer`, an `IMPORTANCE_MIN` channel) with
+  `setTimeoutAfter`: when the system takes it down, the removal reaches the notification listener,
+  which wakes the app, and the change goes out. Seen frozen: the timer notification removed by its
+  timeout (reason 19), the card updated 44 ms later.
+- **"Hide after"** (the user's limit for cards that aren't ongoing) doesn't apply while the user
+  holds a big card open (`forceShowCard` with `cardStaysOpen`); the card's own timing does.
+
+A partial wake lock doesn't keep the app from being frozen: vivo freezes it anyway and disables
+the lock (`dumpsys power`: `DISABLED … isFrozen=true`).
+
+`BigCards` holds all of this for the cards that have a layout of their own: headphones
+(`EarbudsCard`), charging, login codes, media, live scores (a scoreboard with each side's scorers
+and red cards, quarters or sets), payments and rides. The "Big cards" setting picks the pill first
+(default), opening by itself when the card arrives (headphones, charging, codes, payments), or
+vivo's cards as before.
+
+### The flashlight card (template 1000)
+
+The flashlight card that OriginOS 7 shows itself is an ordinary SuperX notification from
+`com.android.systemui` (`FlashlightSuperXMsgManager`): template **1000**, scene `FLASH_LIGHT`,
+`island.superx.business = BUSINESS_SYSTEM_ICON`, `island.superx.callbackInfos =
+SteplessFlashLight_scene`, `forceShowCard` when opened. The island maps 1000 straight to a layout of
+its own (`FlashLightPanelSuperXTemplate`: the beam, the arc brightness slider, the power button),
+and the notification carries nothing but the pill's icon and "On". So template 1000 can only ever
+show vivo's flashlight; it isn't a way to draw anything else.
+

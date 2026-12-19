@@ -28,6 +28,9 @@ import com.originisle.android.service.IconCache
  *
  * The default, unconditional path for any recognised navigation notification — confirmed rendering
  * correctly on hardware, so there's no toggle/fallback to [GenericCard] to opt out of it anymore.
+ *
+ * A transit trip (Citymapper) leaves the title and text empty and draws the step in its own layout,
+ * so the lines come from there ([CustomViewText]): "Ride 4 stops to" / "Bretagne" / "4 stops".
  */
 object NavigationCard {
 
@@ -48,20 +51,23 @@ object NavigationCard {
             ).toString()
         }.getOrDefault(sbn.packageName)
 
+        var maneuver = extras.getCharSequence(NotificationCompat.EXTRA_TITLE)?.toString()?.trim().orEmpty()
+        var street = extras.getCharSequence(NotificationCompat.EXTRA_TEXT)?.toString()?.trim().orEmpty()
+            .ifBlank { extras.getCharSequence(NotificationCompat.EXTRA_BIG_TEXT)?.toString()?.trim().orEmpty() }
+        var summary = extras.getCharSequence(NotificationCompat.EXTRA_SUB_TEXT)?.toString()?.trim().orEmpty()
+        // Nothing in the notification itself: the step is in the app's own layout.
+        val fromLayout = maneuver.isBlank() && street.isBlank() &&
+            readLayout(context, n)?.also { (m, s, sum) -> maneuver = m; street = s; summary = sum } != null
         // Maps deliberately leaves the title empty on some frames and renders its own custom view;
         // the app's name beats the literal word "Notification" as a fallback (same reasoning as
         // GenericCard).
-        val maneuver = extras.getCharSequence(NotificationCompat.EXTRA_TITLE)?.toString()?.trim().orEmpty()
-            .ifBlank { appLabel }
-        val street = extras.getCharSequence(NotificationCompat.EXTRA_TEXT)?.toString()?.trim().orEmpty()
-            .ifBlank { extras.getCharSequence(NotificationCompat.EXTRA_BIG_TEXT)?.toString()?.trim().orEmpty() }
-        val summary = extras.getCharSequence(NotificationCompat.EXTRA_SUB_TEXT)?.toString()?.trim().orEmpty()
+        maneuver = maneuver.ifBlank { appLabel }
 
         // Pill chip: the OS's own promoted-notification string if there is one (Android 16 Live
         // Updates post it precisely because it's the one figure that fits a chip), else the leading
         // figure of the journey summary, else the maneuver itself.
         val shortCritical = extras.getCharSequence("android.shortCriticalText")?.toString()?.trim().orEmpty()
-        val chip = shortCritical.ifBlank { summary.leadingFigure() }.ifBlank { maneuver }
+        val chip = shortCritical.ifBlank { summary.leadingFigure().removeSuffix(" away") }.ifBlank { maneuver }
 
         // The maneuver arrow rides in the notification's large icon; keep it for the card's dirIcon
         // and the pill's left icon, so neither falls back to a monochrome glyph.
@@ -71,7 +77,11 @@ object NavigationCard {
             else -> null
         }
         // Maps sends a black arrow in light mode. Whiten it for the pill only, the card can be light.
-        val pillIcon: Icon? = maneuverIcon?.let { runCatching { whiteArrow(context, it) }.getOrDefault(it) }
+        // No arrow (a transit trip): the app's own icon rather than ours.
+        val appIcon: Icon? = if (maneuverIcon != null) null else runCatching {
+            Icon.createWithResource(sbn.packageName, context.packageManager.getApplicationInfo(sbn.packageName, 0).icon)
+        }.getOrNull()
+        val pillIcon: Icon? = maneuverIcon?.let { runCatching { whiteArrow(context, it) }.getOrDefault(it) } ?: appIcon
         n.smallIcon?.let { IconCache.activeSmallIcons[id] = it }
 
         val intent = Intent(context, PlaygroundService::class.java).apply {
@@ -90,7 +100,8 @@ object NavigationCard {
             putExtra("oi_nav_msg", summary.ifBlank { street })
             putExtra("source_app", appLabel)
             putExtra("source_pkg", sbn.packageName)
-            putExtra("oi_left_content", maneuver)
+            // A transit step's pill: where to (the stop), the count beside it.
+            putExtra("oi_left_content", if (fromLayout && street.isNotBlank()) street else maneuver)
             putExtra("oi_right_content", chip)
             putExtra("status_chip_text", chip)
             putExtra("icon_res", R.mipmap.ic_launcher_round)
@@ -102,10 +113,28 @@ object NavigationCard {
             // "Exit navigation" — only with the Action buttons switch on, like every other card.
             val buttons = GenericCard.shownActions(context, n)
             if (buttons.isNotEmpty()) putParcelableArrayListExtra("actions", ArrayList(buttons))
-            maneuverIcon?.let { putExtra("oi_large_icon", it) }
+            (maneuverIcon ?: appIcon)?.let { putExtra("oi_large_icon", it) }
             pillIcon?.let { putExtra("oi_left_icon", it) }
         }
         context.startService(intent)
+    }
+
+    /**
+     * (maneuver, street, summary) from the app's own layout, by its views' names where it names
+     * them ("…title", "…subtitle", "…prediction"), else in layout order. Null when it shows nothing.
+     */
+    private fun readLayout(context: Context, n: android.app.Notification): Triple<String, String, String>? {
+        val lines = CustomViewText.read(context, n).toMutableList()
+        if (lines.isEmpty()) return null
+        fun take(named: (String) -> Boolean): String? =
+            lines.firstOrNull { named(it.id.lowercase()) }?.also { lines.remove(it) }?.text
+        val title = take { it.endsWith("title") && "sub" !in it }
+        val sub = take { "subtitle" in it || "subtext" in it || it.endsWith("_text") }
+        val more = take { id -> listOf("prediction", "eta", "duration", "distance", "summary", "remaining").any { it in id } }
+        fun next() = if (lines.isEmpty()) "" else lines.removeAt(0).text
+        // "(4 stops away)": the brackets are the app's layout, not the information.
+        val summary = (more ?: "").trim().removeSurrounding("(", ")")
+        return Triple(title ?: next(), sub ?: next(), summary.ifBlank { next() })
     }
 
     private fun whiteArrow(context: Context, icon: Icon): Icon {

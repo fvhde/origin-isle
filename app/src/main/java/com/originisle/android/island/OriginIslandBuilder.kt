@@ -76,8 +76,9 @@ object OriginIslandBuilder {
     // NotificationManager also exposes two other hidden SuperX probes, discovered but not currently
     // used by this app (no card posting path needs them):
     //   getSceneStatus(String pkg, String scene): Boolean   — whether a scene is currently granted
-    //   isSupportCustomFun(String pkg, String scene): Boolean — whether template 7 (custom
-    //     RemoteViews) is supported for that scene; on this device it returns false.
+    //   isSupportCustomFun(String pkg, String scene): Boolean — meant to say whether template 7
+    //     (custom RemoteViews) is allowed; it returns false here, yet the island draws template 7
+    //     anyway since its December 2026 update, so it says nothing (see OriginOs.hasCustomCard).
     // Call them the same way as [grantScenes]: reflectively, via NotificationManager.
 
     private fun transparentIcon(): Icon =
@@ -130,6 +131,17 @@ object OriginIslandBuilder {
         islandShowTime: Int = 0,
         capsuleShowTime: Int = 0,
         forceShow: Boolean = false,
+        // Open the big card by itself, like vivo's AirPods card, rather than only the pill. Not
+        // while the phone is locked or an app hides the status bar: there it stays the pill. The
+        // island folds it back after 5 s, unless [cardStaysOpen]: then it stays open until a tap
+        // outside it or the phone locks (vivo's own flashlight card), full-screen apps included.
+        forceShowCard: Boolean = false,
+        cardStaysOpen: Boolean = false,
+        // A name for the card in what the island reports (Settings.Secure island_state_json).
+        callbackInfos: String? = null,
+        // A tap on the pill sends this instead of vivo opening the card (islandClick 1). It
+        // reaches the app even while vivo has it frozen, which the island's own opening doesn't.
+        pillClick: PendingIntent? = null,
         progressState: Int = 0,
         // Template 2: explicit milestone icons along the bar + the icon that rides it, and the bar
         // colour. Empty/null/0 = a plain bar in the default colour.
@@ -392,13 +404,19 @@ object OriginIslandBuilder {
         island.putInt(C.BUNDLE_KEY_ISLAND_RIGHT_TEMPLATE, rightTemplate)
         if (islandShowTime > 0) island.putInt(C.BUNDLE_KEY_ISLAND_SHOW_TIME, islandShowTime)
         if (forceShow) island.putBoolean(C.BUNDLE_KEY_ISLAND_FORCE_SHOW, true)
+        if (forceShowCard) {
+            island.putBoolean(C.BUNDLE_KEY_ISLAND_FORCE_SHOW_CARD, true)
+            island.putInt(C.BUNDLE_KEY_ISLAND_FORCE_SHOW_CARD_INT, if (cardStaysOpen) 1 else 0)
+            island.putBoolean(C.BUNDLE_KEY_ISLAND_COLLAPSE_BY_OUTSIDE_CLICK, true)
+        }
+        callbackInfos?.let { island.putString(C.BUNDLE_KEY_ISLAND_CALLBACK_INFOS, it) }
         // Explicitly opt out of vivo's own "companion bar" — without this, a NAVIGATION-scene card
         // gets a second, untagged, stripped-down copy of the notification auto-generated as a
         // separate promoted chip ("Notification: Starting navigation… [Exit navigation]") in the
         // shade, on top of the island itself.
         island.putBoolean(C.BUNDLE_KEY_ISLAND_SHOW_BAR_WHEN_CARD, false)
-        island.putInt(C.BUNDLE_KEY_ISLAND_CLICK, 0)
-        if (clickResp != null) island.putParcelable(C.BUNDLE_KEY_ISLAND_CLICK_RESP, clickResp)
+        island.putInt(C.BUNDLE_KEY_ISLAND_CLICK, if (pillClick != null) C.ISLAND_CLICK_LANDING else C.ISLAND_CLICK_SHOW_CARD)
+        (pillClick ?: clickResp)?.let { island.putParcelable(C.BUNDLE_KEY_ISLAND_CLICK_RESP, it) }
 
         val left = Bundle()
         if (showLeftIcon) left.putParcelable(C.BUNDLE_KEY_ISLAND_LEFT_ICON, leftIcon)
@@ -435,12 +453,12 @@ object OriginIslandBuilder {
                 if (rightContent.isNotEmpty()) {
                     right.putCharSequence(C.BUNDLE_KEY_ISLAND_RIGHT_CONTENT, colorSpan(rightContent, fgColor))
                 }
-                if (clickResp != null) right.putParcelable(C.BUNDLE_KEY_ISLAND_RIGHT_CLICK_RESP, clickResp)
+                (pillClick ?: clickResp)?.let { right.putParcelable(C.BUNDLE_KEY_ISLAND_RIGHT_CLICK_RESP, it) }
             }
             6 -> {
                 right.putCharSequence(C.BUNDLE_KEY_ISLAND_RIGHT_CAPSULE_CONTENT, colorSpan(rightContent, fgColor))
                 if (!isDefaultColor(bgColor)) right.putInt(C.BUNDLE_KEY_ISLAND_RIGHT_BG_COLOR, bgColor)
-                if (clickResp != null) right.putParcelable(C.BUNDLE_KEY_ISLAND_RIGHT_CLICK_RESP, clickResp)
+                (pillClick ?: clickResp)?.let { right.putParcelable(C.BUNDLE_KEY_ISLAND_RIGHT_CLICK_RESP, it) }
             }
         }
         if (rightDoubleLine.isNotEmpty()) {

@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A pair of stem earbuds for the big island card (EarbudsCard). No theme attributes: the
+     island inflates it in SystemUI, where ours don't resolve. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="96dp"
+    android:height="96dp"
+    android:viewportWidth="96"
+    android:viewportHeight="96">
+    <!-- stems -->
+    <path
+        android:fillColor="#FFE5E5EA"
+        android:pathData="M27,28 a5,5 0 0 1 5,5 v38 a5,5 0 0 1 -5,5 a5,5 0 0 1 -5,-5 v-38 a5,5 0 0 1 5,-5z" />
+    <path
+        android:fillColor="#FFE5E5EA"
+        android:pathData="M69,38 a5,5 0 0 1 5,5 v38 a5,5 0 0 1 -5,5 a5,5 0 0 1 -5,-5 v-38 a5,5 0 0 1 5,-5z" />
+    <!-- stem tips -->
+    <path
+        android:fillColor="#FFAEAEB2"
+        android:pathData="M22,69 h10 v2 a5,5 0 0 1 -5,5 a5,5 0 0 1 -5,-5z" />
+    <path
+        android:fillColor="#FFAEAEB2"
+        android:pathData="M64,79 h10 v2 a5,5 0 0 1 -5,5 a5,5 0 0 1 -5,-5z" />
+    <!-- heads -->
+    <path
+        android:fillColor="#FFF2F2F7"
+        android:pathData="M34,15 a13,13 0 1 1 0,26 a13,13 0 1 1 0,-26z" />
+    <path
+        android:fillColor="#FFF2F2F7"
+        android:pathData="M62,25 a13,13 0 1 1 0,26 a13,13 0 1 1 0,-26z" />
+    <!-- speaker mesh, facing in -->
+    <path
+        android:fillColor="#FF48484A"
+        android:pathData="M40,25.5 a5.5,5.5 0 1 1 0,11 a5.5,5.5 0 1 1 0,-11z" />
+    <path
+        android:fillColor="#FF48484A"
+        android:pathData="M56,35.5 a5.5,5.5 0 1 1 0,11 a5.5,5.5 0 1 1 0,-11z" />
+</vector>

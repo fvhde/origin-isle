@@ -6,7 +6,12 @@ import android.content.Intent
 import android.graphics.drawable.Icon
 import com.originisle.android.MainActivity
 import com.originisle.android.R
+import com.originisle.android.cards.ChargingCard
+import com.originisle.android.cards.EarbudsCard
+import com.originisle.android.cards.MediaCard
+import com.originisle.android.cards.OtpCard
 import com.originisle.android.cards.PaymentCard
+import com.originisle.android.cards.RideCard
 import com.originisle.android.cards.ScoreCard
 import com.originisle.android.island.OriginIslandConstants
 import com.originisle.android.island.PlaygroundService
@@ -73,35 +78,29 @@ object IslandSamples {
             )
         },
         OriginSample(
-            "Food delivery", "TAKEOUT · base card + capsule ETA",
-            IslandPreview(R.drawable.ic_alert, "Delivery", IslandPreview.Right.Capsule("12 min")),
-        ) { ctx ->
-            start(ctx, 40003) {
-                putExtra("oi_scene", "NAVIGATION")
-                putExtra("oi_template", OriginIslandConstants.TEMPLATE_BASE)
-                putExtra("oi_right_template", OriginIslandConstants.TEMPLATE_RIGHT_ISLAND_CAPSULE_TEXT)
-                putExtra("title", "Courier on the way")
-                putExtra("text", "Your order arrives soon")
-                putExtra("oi_left_content", "Delivery")
-                putExtra("status_chip_text", "12 min")
-                putExtra("icon_res", R.drawable.ic_alert)
-            }
-        },
+            "Headphones", "AirPods Max connected · battery and volume on the big card",
+            IslandPreview(R.drawable.ic_headphones, "", IslandPreview.Right.Progress(0.72f)),
+        ) { ctx -> EarbudsCard.demo(ctx) },
         OriginSample(
-            "Ride hailing", "TAXI · driver arriving",
-            IslandPreview(R.drawable.ic_alert, "Ride", IslandPreview.Right.Capsule("3 min")),
-        ) { ctx ->
-            start(ctx, 40004) {
-                putExtra("oi_scene", "NAVIGATION")
-                putExtra("oi_template", OriginIslandConstants.TEMPLATE_BASE)
-                putExtra("oi_right_template", OriginIslandConstants.TEMPLATE_RIGHT_ISLAND_CAPSULE_TEXT)
-                putExtra("title", "Driver arriving")
-                putExtra("text", "Toyota Prius · 白 · AB-123-CD")
-                putExtra("oi_left_content", "Ride")
-                putExtra("status_chip_text", "3 min")
-                putExtra("icon_res", R.drawable.ic_alert)
-            }
-        },
+            "Charging", "Plugged in at 64% · the level and time to full on the big card",
+            IslandPreview(R.drawable.ic_charging, "", IslandPreview.Right.Text("64%")),
+        ) { ctx -> ChargingCard.demo(ctx) },
+        OriginSample(
+            "Login code", "482 913 · the code and a Copy button on the big card",
+            IslandPreview(R.drawable.ic_key, "", IslandPreview.Right.Capsule("482913")),
+        ) { ctx -> OtpCard.demo(ctx) },
+        OriginSample(
+            "Music", "A silent sample session · art, time and controls on the big card",
+            IslandPreview(R.drawable.ic_media_play, "", IslandPreview.Right.Wave),
+        ) { ctx -> MediaCard.demo(ctx) },
+        OriginSample(
+            "Food delivery", "Courier on the way · the time left large on the big card",
+            IslandPreview(R.drawable.ic_alert, "Courier", IslandPreview.Right.Capsule("12 min")),
+        ) { ctx -> RideCard.demo(ctx, delivery = true) },
+        OriginSample(
+            "Ride hailing", "Driver arriving · the car, the time left and the trip's progress",
+            IslandPreview(R.drawable.ic_alert, "Driver", IslandPreview.Right.Capsule("3 min")),
+        ) { ctx -> RideCard.demo(ctx, delivery = false) },
         OriginSample(
             "Flight boarding", "FLIGHT · symmetric route card",
             IslandPreview(R.drawable.ic_alert, "CDG → FCO", IslandPreview.Right.Capsule("Gate K21")),

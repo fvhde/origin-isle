@@ -21,6 +21,7 @@ import android.service.notification.StatusBarNotification
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import com.originisle.android.cards.BigCards
 import com.originisle.android.cards.CatCard
 import com.originisle.android.cards.ChargingCard
 import com.originisle.android.cards.EarbudsCard
@@ -189,6 +190,15 @@ class NotificationCastListener : NotificationListenerService() {
          */
         private val NAV_APPS = setOf(
             "com.google.android.apps.maps", // Google Maps
+        )
+
+        /**
+         * Transit apps whose trip notification is navigation, by the channel it's posted on. They
+         * set no category, and Citymapper's carries no title or text at all: the step is only in
+         * its own layout, which [NavigationCard] reads.
+         */
+        private val TRIP_CHANNELS = mapOf(
+            "com.citymapper.app.release" to "trip-progress", // Citymapper
         )
 
         /** Wallet / bank / money apps whose notifications are treated as payments (Apple-Pay card). */
@@ -417,6 +427,8 @@ class NotificationCastListener : NotificationListenerService() {
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
+        // Awake again: vivo may have kept a big card's folding from us while the app was frozen.
+        BigCards.onIslandChanged(this)
         if (sbn.packageName == packageName) {
             cleanUpRejectedSuperX(sbn)
             return
@@ -610,6 +622,7 @@ class NotificationCastListener : NotificationListenerService() {
         if (!isOngoing) return false
         val extras = sbn.notification.extras
         if (sbn.notification.category == Notification.CATEGORY_NAVIGATION) return true
+        if (TRIP_CHANNELS[sbn.packageName]?.let { it == sbn.notification.channelId } == true) return true
         if (sbn.packageName !in NAV_APPS) return false
         val text = extras.getCharSequence(NotificationCompat.EXTRA_TEXT)?.toString()?.trim().orEmpty()
         val subText = extras.getCharSequence(NotificationCompat.EXTRA_SUB_TEXT)?.toString()?.trim().orEmpty()
@@ -734,9 +747,14 @@ class NotificationCastListener : NotificationListenerService() {
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification) {
+        if (sbn.packageName == packageName && sbn.tag == OriginIslandConstants.SUPERX_TAG) {
+            BigCards.cardGone(this, sbn.id)
+        }
+        BigCards.onIslandChanged(this)
         // One of our own island cards went away. The generic cleanup below would cancel the card
         // whose id our notification's key happens to hash to — someone else's. Just tell the service.
         if (sbn.packageName == packageName) {
+            if (sbn.tag == SystemTimer.TAG) SystemTimer.onRemoved(sbn)
             if (sbn.tag == OriginIslandConstants.SUPERX_TAG) {
                 runCatching {
                     startService(
@@ -758,6 +776,9 @@ class NotificationCastListener : NotificationListenerService() {
 
         val id = IconCache.castIdFor(sbn)
         IconCache.clear(id)
+        MediaCard.forget(applicationContext, id)
+        RideCard.forget(applicationContext, id)
+        PaymentCard.forget(applicationContext, id)
         startService(
             Intent(this, PlaygroundService::class.java)
                 .setAction(PlaygroundService.ACTION_CANCEL)

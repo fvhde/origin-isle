@@ -125,6 +125,13 @@ object OriginIslandConstants {
     const val BUNDLE_KEY_ISLAND_RIGHT_INFO = "island.superx.rightInfo"
     const val BUNDLE_KEY_ISLAND_FORCE_SHOW = "island.superx.forceShow"
     const val BUNDLE_KEY_ISLAND_FORCE_SHOW_CARD = "island.superx.forceShowCard"
+    // 0 = open the big card unless the status bar is hidden or the phone is locked (then just the
+    // pill), and fold it back after 5 s; 1 = an "enhanced" card that goes first and stays open
+    // until a tap outside it, still not on the lock screen unless
+    // BUNDLE_KEY_ISLAND_FORCE_SHOW_CARD_KEYGUARD. vivo's flashlight card uses 1.
+    const val BUNDLE_KEY_ISLAND_FORCE_SHOW_CARD_INT = "island.superx.forceShowCardInt"
+    const val BUNDLE_KEY_ISLAND_FORCE_SHOW_CARD_KEYGUARD = "island.superx.forceShowCard.keyguard"
+    const val BUNDLE_KEY_ISLAND_COLLAPSE_BY_OUTSIDE_CLICK = "island.superx.collapseByOutsideClick"
     const val BUNDLE_KEY_ISLAND_CALLBACK_INFOS = "island.superx.callbackInfos"
     const val BUNDLE_KEY_ISLAND_CARD_TEMPLATE = "island.superx.template"
     const val BUNDLE_KEY_ISLAND_SHOW_TIME = "island.superx.showTime"
@@ -192,7 +199,7 @@ object OriginIslandConstants {
     const val TEMPLATE_BASE = 4
     const val TEMPLATE_NAVIGATION = 5
     const val TEMPLATE_CUSTOM = 6
-    const val TEMPLATE_NOTIF_CUSTOM = 7    // custom RemoteViews (NOT supported on-device: supportCustomFun=false)
+    const val TEMPLATE_NOTIF_CUSTOM = 7    // our own RemoteViews; drawn when OriginOs.hasCustomCard
     const val TEMPLATE_BUTTONS = 8
     const val TEMPLATE_DRIVING_NAVI = 9
 

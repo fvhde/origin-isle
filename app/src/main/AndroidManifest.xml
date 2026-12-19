@@ -108,6 +108,12 @@
         <receiver
             android:name=".service.TorchOffReceiver"
             android:exported="false" />
+        <receiver
+            android:name=".service.EarbudsVolumeReceiver"
+            android:exported="false" />
+        <receiver
+            android:name=".service.BigCardReceiver"
+            android:exported="false" />
 
     </application>
 </manifest>

@@ -1,10 +1,17 @@
 package com.originisle.android.cards
 
+import android.app.Notification
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.RectF
 import android.graphics.drawable.Icon
+import android.os.Process
 import android.service.notification.StatusBarNotification
+import android.view.View
+import android.widget.RemoteViews
 import androidx.core.app.NotificationCompat
 import com.originisle.android.R
 import com.originisle.android.island.OriginIslandConstants
@@ -19,6 +26,9 @@ import com.originisle.android.service.IconCache
  * Ride apps don't agree on how a trip notification looks. Bolt posts an Android 16 Live Update on
  * some builds and a custom-layout notification on others — not ongoing, no progress the listener
  * can read — which made every trip update look like a brand new message.
+ *
+ * Where the island draws our own layouts ([BigCards]) the big card has the driver's photo (or the
+ * app's picture), the trip line and the car, the time left large, and the app's progress.
  */
 object RideCard {
 
@@ -44,6 +54,10 @@ object RideCard {
         """(?i)\b(?:\d{1,2}\s?(?:h|hr|hrs|hours?|std)\.?\s?)?\d{1,3}\s?(?:min|mins|minutes?|minuten|minuti|minutos?)\b\.?""" +
             """|\b\d{1,2}\s?(?:h|hr|hrs|hours?)\b""",
     )
+
+    /** The last post of each trip, to draw it again when its big card opens; and what it showed. */
+    private val last = HashMap<Int, Pair<StatusBarNotification, String>>()
+    private val shownKey = HashMap<Int, String>()
 
     /** "03:52", "3h52" — an arrival time, when there's no duration. */
     private val CLOCK = Regex("""\b(?:[01]?\d|2[0-3])[:h][0-5]\d\b""")
@@ -149,7 +163,50 @@ object RideCard {
                 putExtra("oi_template", OriginIslandConstants.TEMPLATE_BASE) // 4
             }
         }
+        if (BigCards.enabled(context)) {
+            last[id] = sbn to appLabel
+            val name = cardName(id)
+            val watched = BigCards.watch(context, name, id) { ctx, open ->
+                if (open) last[id]?.let { (s, label) -> shownKey.remove(id); post(ctx, s, label) }
+            }
+            // Trip apps post often: the island redraws only when something on the card changed.
+            val key = listOf(title, text, eta, progress, progressMax, liveUpdate, large != null).joinToString("|")
+            val redraw = shownKey.put(id, key) != key
+            val card = bigCard(
+                context, appLabel, appIcon, large ?: appIcon, if (eta.isNotBlank()) status(title, eta) else title,
+                text, eta, if (liveUpdate) progress to progressMax else null,
+                n.contentIntent ?: fallbackClickIntent(context, sbn.packageName),
+            )
+            BigCards.dress(context, intent, name, card, BigCards.isOpen(context, name), watched, redraw)
+        }
         context.startService(intent)
+    }
+
+    /** The trip's notification went: forget it. */
+    fun forget(context: Context, id: Int) {
+        if (last.remove(id) == null && !shownKey.containsKey(id)) return
+        shownKey.remove(id)
+        BigCards.unwatch(context, cardName(id))
+    }
+
+    private fun cardName(id: Int) = "originisle_ride_$id"
+
+    private fun bigCard(
+        context: Context, appLabel: String, appIcon: Icon?, picture: Icon?, title: String, text: String,
+        eta: String, progress: Pair<Int, Int>?, click: android.app.PendingIntent,
+    ) = RemoteViews(context.packageName, R.layout.island_card_ride).apply {
+        appIcon?.let { setImageViewIcon(R.id.ride_app, it) }
+        setTextViewText(R.id.ride_from, appLabel)
+        if (picture != null) setImageViewIcon(R.id.ride_pic, picture)
+        setViewVisibility(R.id.ride_pic, if (picture != null) View.VISIBLE else View.GONE)
+        setTextViewText(R.id.ride_title, title)
+        setTextViewText(R.id.ride_text, text.takeIf { it != title }.orEmpty())
+        setViewVisibility(R.id.ride_text, if (text.isBlank() || text == title) View.GONE else View.VISIBLE)
+        setTextViewText(R.id.ride_eta, eta)
+        setViewVisibility(R.id.ride_eta, if (eta.isBlank()) View.GONE else View.VISIBLE)
+        if (progress != null) setProgressBar(R.id.ride_bar, progress.second, progress.first.coerceIn(0, progress.second), false)
+        setViewVisibility(R.id.ride_bar, if (progress != null) View.VISIBLE else View.GONE)
+        setOnClickPendingIntent(R.id.ride_root, click)
     }
 
     /** "Dropoff in 23 min" -> "23 min"; "Arriving at 03:52" -> "03:52"; null when there's no time. */
@@ -164,5 +221,46 @@ object RideCard {
         val before = title.substring(0, at).replace(TRAILING_LINK, "").trim()
         return before.ifBlank { title.substring(at + eta.length).replace(TRAILING_LINK, "").trim() }
             .ifBlank { title }
+    }
+
+    // --- samples ----------------------------------------------------------------------------
+
+    /**
+     * A made-up trip for the Home samples, fed through [post] like a real one: a ride with the
+     * app's progress (an Android 16 Live Update), or a [delivery] without.
+     */
+    fun demo(context: Context, delivery: Boolean) {
+        val app = context.applicationContext
+        val n = Notification.Builder(app, "originisle_island_hi")
+            .setSmallIcon(R.drawable.ic_alert)
+            .setContentTitle(if (delivery) "Courier on the way · 12 min" else "Driver arriving in 3 min")
+            .setContentText(if (delivery) "Your order from Le Petit Bistro" else "Grey Toyota Prius · AB-123-CD")
+            .setLargeIcon(demoPicture(if (delivery) "🛵" else "🚗"))
+            .setOngoing(true)
+            .build()
+        if (!delivery) {
+            n.extras.putInt(NotificationCompat.EXTRA_PROGRESS, 70)
+            n.extras.putInt(NotificationCompat.EXTRA_PROGRESS_MAX, 100)
+            n.extras.putString(NotificationCompat.EXTRA_TEMPLATE, "android.app.Notification\$ProgressStyle")
+        }
+        @Suppress("DEPRECATION")
+        val sbn = StatusBarNotification(
+            app.packageName, app.packageName, if (delivery) 40003 else 40004, "sample", Process.myUid(),
+            Process.myPid(), 0, n, Process.myUserHandle(), System.currentTimeMillis(),
+        )
+        post(app, sbn, "Origin Isle")
+    }
+
+    private fun demoPicture(emoji: String): Bitmap {
+        val size = 144
+        val b = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val c = Canvas(b)
+        val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        p.color = 0xFF2C2C2E.toInt()
+        c.drawRoundRect(RectF(0f, 0f, size.toFloat(), size.toFloat()), 28f, 28f, p)
+        p.textSize = size * 0.6f
+        p.textAlign = Paint.Align.CENTER
+        c.drawText(emoji, size / 2f, size / 2f - (p.descent() + p.ascent()) / 2, p)
+        return b
     }
 }
