@@ -228,7 +228,7 @@ object RideCard {
         setTextViewText(R.id.ride_arrival, arrival)
         setViewVisibility(R.id.ride_track, if (track != null) View.VISIBLE else View.GONE)
         if (track != null) {
-            val at = trackLevel(track.progress, track.max)
+            val at = trackLevel(track.progress, track.max, car)
             val color = ColorStateList.valueOf(track.color ?: Color.WHITE)
             setProgressBar(R.id.ride_bar, TRACK_MAX, at, false)
             setColorStateList(R.id.ride_bar, "setProgressTintList", color)
@@ -246,9 +246,11 @@ object RideCard {
     /** The car's own length on the track: where its nose is before it has moved. */
     private const val TRACK_START = 150
 
-    /** Where on the big card's track the trip is: the car starts whole, and ends at the end. */
-    internal fun trackLevel(progress: Int, max: Int): Int =
-        TRACK_START + ((TRACK_MAX - TRACK_START) * progress.coerceIn(0, max).toLong() / max.coerceAtLeast(1)).toInt()
+    /** Where on the big card's track the trip is. A [car] starts whole; without one, the plain share. */
+    internal fun trackLevel(progress: Int, max: Int, car: Boolean): Int {
+        val start = if (car) TRACK_START else 0
+        return start + ((TRACK_MAX - start) * progress.coerceIn(0, max).toLong() / max.coerceAtLeast(1)).toInt()
+    }
 
     /** "1 h 5 min" -> 65; null for a clock time or no time. */
     internal fun minutes(eta: String): Int? {

@@ -25,10 +25,13 @@ class RideCardTest {
     }
 
     @Test fun carStaysOnTheTrack() {
-        assertEquals(150, RideCard.trackLevel(0, 100))
-        assertEquals(1000, RideCard.trackLevel(100, 100))
-        assertEquals(1000, RideCard.trackLevel(140, 100))
-        assertEquals(150, RideCard.trackLevel(0, 0))
+        assertEquals(150, RideCard.trackLevel(0, 100, car = true))
+        assertEquals(1000, RideCard.trackLevel(100, 100, car = true))
+        assertEquals(1000, RideCard.trackLevel(140, 100, car = true))
+        assertEquals(150, RideCard.trackLevel(0, 0, car = true))
+        assertEquals(0, RideCard.trackLevel(0, 100, car = false))
+        assertEquals(400, RideCard.trackLevel(40, 100, car = false))
+        assertEquals(1000, RideCard.trackLevel(100, 100, car = false))
     }
 
     @Test fun noEtaInAddresses() {
