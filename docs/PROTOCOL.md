@@ -224,8 +224,10 @@ changes: same tag, scene (`NAVIGATION`), channel and pill keys as any other card
   changed, and the island skips it.
 - **A `Chronometer` ticks by itself** in the card, so a running time needs no redraw: the media
   card's elapsed time is one.
-- **No animation**: an `<animation-list>` in an `ImageView` stays on its first frame. Only the pill's
-  icon slot plays one (§6).
+- **Animation needs a `ProgressBar`**: an `<animation-list>` in an `ImageView` stays on its first
+  frame, but an indeterminate `ProgressBar` starts its own `indeterminateDrawable`, one-shots too.
+  `RemoteViews` can't swap that drawable, so each animation is a layout of its own, put in with
+  `removeAllViews` + `addView` (`CatCard`). Every redraw starts it over.
 
 ### Opening the big card on a tap, or by itself
 

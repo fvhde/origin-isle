@@ -26,6 +26,15 @@ enum class CatAnim(val loops: Boolean, val ms: Long) {
     LAND(false, 12020L);
 }
 
+/** What it's doing in its room on the big card. A one-shot ends where [IDLE] starts. */
+enum class RoomAnim(val loops: Boolean, val ms: Long) {
+    IDLE(true, 13400L),
+    NAP(true, 3500L),
+    EAT(false, 5640L),
+    PLAY(false, 4600L),
+    PET(false, 4380L);
+}
+
 object CatAnimations {
     /** The yarn ball the cat leaves in the left slot while it's round the other side. */
     val YARN = R.drawable.cat_anim_yarn
@@ -99,5 +108,31 @@ object CatAnimations {
         R.drawable.cat_anim_white_right_arrive,
         R.drawable.cat_anim_white_right_leap,
         R.drawable.cat_anim_white_right_land,
+    )
+
+    /** The layout that plays [anim] in [coat], to put in the big card's room. */
+    fun room(coat: CatCoat, anim: RoomAnim): Int = ROOM[coat.ordinal * RoomAnim.entries.size + anim.ordinal]
+
+    private val ROOM = intArrayOf(
+        R.layout.island_cat_gray_idle,
+        R.layout.island_cat_gray_nap,
+        R.layout.island_cat_gray_eat,
+        R.layout.island_cat_gray_play,
+        R.layout.island_cat_gray_pet,
+        R.layout.island_cat_ginger_idle,
+        R.layout.island_cat_ginger_nap,
+        R.layout.island_cat_ginger_eat,
+        R.layout.island_cat_ginger_play,
+        R.layout.island_cat_ginger_pet,
+        R.layout.island_cat_black_idle,
+        R.layout.island_cat_black_nap,
+        R.layout.island_cat_black_eat,
+        R.layout.island_cat_black_play,
+        R.layout.island_cat_black_pet,
+        R.layout.island_cat_white_idle,
+        R.layout.island_cat_white_nap,
+        R.layout.island_cat_white_eat,
+        R.layout.island_cat_white_play,
+        R.layout.island_cat_white_pet,
     )
 }

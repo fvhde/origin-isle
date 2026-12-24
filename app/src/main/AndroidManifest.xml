@@ -114,6 +114,9 @@
         <receiver
             android:name=".service.BigCardReceiver"
             android:exported="false" />
+        <receiver
+            android:name=".service.CatActionReceiver"
+            android:exported="false" />
 
     </application>
 </manifest>

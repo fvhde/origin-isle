@@ -6,22 +6,29 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.res.ColorStateList
+import android.graphics.Color
 import android.graphics.drawable.Icon
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
+import android.widget.RemoteViews
 import com.originisle.android.MainActivity
 import com.originisle.android.R
+import com.originisle.android.cat.CatAction
 import com.originisle.android.cat.CatAnim
 import com.originisle.android.cat.CatAnimations
+import com.originisle.android.cat.CatCare
 import com.originisle.android.cat.CatCoat
 import com.originisle.android.cat.CatStep
 import com.originisle.android.cat.IslandCat
+import com.originisle.android.cat.RoomAnim
 import com.originisle.android.cat.Side
 import com.originisle.android.island.OriginIslandConstants
 import com.originisle.android.island.PlaygroundService
+import com.originisle.android.service.CatActionReceiver
 import com.originisle.android.ui.PREFS_NAME
 import java.time.LocalTime
 
@@ -42,6 +49,10 @@ import java.time.LocalTime
  *  - The screen going off leaves it asleep for the always-on display, and nothing more is posted
  *    until it's back on.
  *  - The front camera coming on (not face unlock) has it after the camera until it goes off.
+ *
+ * Where the island draws our own layouts ([BigCards]) a tap opens its room: Feed, Play and Pet, each
+ * with a meter that runs down over the day ([CatCare]). While that's open the pill's steps wait, as
+ * every post starts the room's animation over.
  */
 object CatCard {
 
@@ -67,6 +78,11 @@ object CatCard {
 
     private val frontCameras = HashMap<String, Boolean>()
     private val frontInUse = HashSet<String>()
+
+    /** What a button has it doing in its room, and until when. */
+    private var acting: CatAction? = null
+    private var actingUntil = 0L
+    private val acted = Runnable { acting = null; redrawRoom() }
 
     private val tick = Runnable { tick() }
     private val bump = Runnable { bump() }
@@ -129,6 +145,8 @@ object CatCard {
         val ctx = app ?: return
         handler.removeCallbacks(tick)
         handler.removeCallbacks(bump)
+        handler.removeCallbacks(acted)
+        BigCards.unwatch(ctx, CARD)
         runCatching { ctx.unregisterReceiver(screenReceiver) }
         runCatching { ctx.getSystemService(CameraManager::class.java)?.unregisterAvailabilityCallback(cameraCallback) }
         PlaygroundService.onCardPosted = null
@@ -148,8 +166,49 @@ object CatCard {
         held = true
         handler.removeCallbacks(tick)
         handler.removeCallbacks(bump)
+        app?.let { BigCards.unwatch(it, CARD) }
         posts = 0
         shown = null
+    }
+
+    /** Feed, Play or Pet: its meter goes up, and the cat does something about it. */
+    fun onAction(context: Context, action: CatAction) {
+        val ctx = context.applicationContext
+        if (app == null) start(ctx)
+        val now = System.currentTimeMillis()
+        // Busy: tapping on fills nothing until it's done.
+        if (acting != null && now < actingUntil) return
+        save(ctx, care(ctx).after(action, now))
+        acting = action
+        actingUntil = now + action.anim.ms
+        handler.removeCallbacks(acted)
+        handler.postDelayed(acted, action.anim.ms)
+        redrawRoom()
+    }
+
+    private fun care(context: Context): CatCare {
+        val now = System.currentTimeMillis()
+        val p = context.getSharedPreferences(PREFS_NAME, 0)
+        if (!p.contains(KEY_CARE_AT)) return CatCare.new(now).also { save(context, it) }
+        return CatCare(
+            p.getFloat(KEY_FOOD, 0f), p.getFloat(KEY_PLAY, 0f), p.getFloat(KEY_LOVE, 0f), p.getLong(KEY_CARE_AT, now),
+        ).at(now)
+    }
+
+    private fun save(context: Context, care: CatCare) = context.getSharedPreferences(PREFS_NAME, 0).edit()
+        .putFloat(KEY_FOOD, care.food).putFloat(KEY_PLAY, care.play).putFloat(KEY_LOVE, care.love)
+        .putLong(KEY_CARE_AT, care.at).apply()
+
+    private fun redrawRoom() {
+        val ctx = app ?: return
+        val now = shown ?: return
+        if (enabled() && !held && screenOn && BigCards.isOpen(ctx, CARD)) post(ctx, now)
+    }
+
+    /** Its room opened: draw it, open. Closed: on with the pill. */
+    private fun onRoom(open: Boolean) {
+        handler.removeCallbacks(tick)
+        if (open) redrawRoom() else if (screenOn) handler.post(tick)
     }
 
     private fun enabled(): Boolean =
@@ -177,6 +236,13 @@ object CatCard {
         if (!enabled() || held || !screenOn) return
         // Gone without us (vivo dropped it, or a swipe): up again as a new card.
         if (posts > 0 && !isUp) posts = 0
+        // Its room's open: the pill can't be seen. [onRoom] carries on; this is in case it's missed.
+        if (BigCards.isOpen(ctx, CARD)) {
+            handler.removeCallbacks(tick)
+            handler.postDelayed(tick, ROOM_WAIT_MS)
+            return
+        }
+        handler.removeCallbacks(tick)
         val step = cat.next()
         post(ctx, step)
         handler.postDelayed(tick, step.ms)
@@ -197,7 +263,7 @@ object CatCard {
         val ctx = app ?: return
         val now = shown ?: return
         if (!enabled() || held || !screenOn || posts == 0) return
-        if (now.anim.loops) post(ctx, now)
+        if (now.anim.loops && !BigCards.isOpen(ctx, CARD)) post(ctx, now)
     }
 
     private fun post(context: Context, step: CatStep) {
@@ -206,6 +272,7 @@ object CatCard {
         val empty = Icon.createWithResource(context, R.drawable.ic_transparent)
         val yarn = Icon.createWithResource(context, CatAnimations.YARN)
         val left = step.side == Side.LEFT
+        val big = BigCards.enabled(context)
         val click = PendingIntent.getActivity(
             context, ID, Intent(context, MainActivity::class.java),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
@@ -218,7 +285,7 @@ object CatCard {
             putExtra("oi_scene", SCENE)
             putExtra("oi_template", OriginIslandConstants.TEMPLATE_BASE) // 4
             putExtra("title", "Cat")
-            putExtra("text", label(step.anim) + if (posts % 2 == 1) "​" else "")
+            putExtra("text", label(step.anim) + if (!big && posts % 2 == 1) "​" else "")
             // Pill: the cat in the slot it's in; its yarn on the left while it's away, else empty.
             putExtra("oi_left_content", "")
             putExtra("oi_left_icon", if (left) picture else yarn)
@@ -232,9 +299,65 @@ object CatCard {
             putExtra("oi_new_node", ++node)
             putExtra("click_resp", click)
         }
+        if (big) {
+            val watched = BigCards.watch(context, CARD, ID) { _, open -> onRoom(open) }
+            BigCards.dress(context, intent, CARD, room(context, coat, step, click), BigCards.isOpen(context, CARD), watched)
+        }
         runCatching { context.startService(intent) }
         posts++
         shown = step
+    }
+
+    private fun room(context: Context, coat: CatCoat, step: CatStep, click: PendingIntent): RemoteViews {
+        val care = care(context)
+        val doing = acting?.takeIf { System.currentTimeMillis() < actingUntil }
+        val anim = doing?.anim ?: if (step.anim == CatAnim.NAP) RoomAnim.NAP else RoomAnim.IDLE
+        val night = LocalTime.now().hour.let { it >= 20 || it < 7 }
+        // What's in the bowl stays while it eats.
+        val full = care.food >= CatCare.LOW
+        return RemoteViews(context.packageName, R.layout.island_card_cat).apply {
+            setTextViewText(R.id.cat_mood, mood(doing, anim, care))
+            setImageViewResource(
+                R.id.cat_room,
+                when {
+                    night -> if (full) R.drawable.cat_room_night_full else R.drawable.cat_room_night_empty
+                    else -> if (full) R.drawable.cat_room_day_full else R.drawable.cat_room_day_empty
+                },
+            )
+            removeAllViews(R.id.cat_stage)
+            addView(R.id.cat_stage, RemoteViews(context.packageName, CatAnimations.room(coat, anim)))
+            meter(R.id.cat_feed_level, care.food)
+            meter(R.id.cat_play_level, care.play)
+            meter(R.id.cat_pet_level, care.love)
+            setOnClickPendingIntent(R.id.cat_feed, tap(context, CatAction.FEED))
+            setOnClickPendingIntent(R.id.cat_play, tap(context, CatAction.PLAY))
+            setOnClickPendingIntent(R.id.cat_pet, tap(context, CatAction.PET))
+            setOnClickPendingIntent(R.id.cat_root, click)
+        }
+    }
+
+    private fun RemoteViews.meter(id: Int, level: Float) {
+        setProgressBar(id, 100, level.toInt(), false)
+        val color = if (level < CatCare.LOW) 0xFFFF6B5E.toInt() else Color.WHITE
+        setColorStateList(id, "setProgressTintList", ColorStateList.valueOf(color))
+    }
+
+    private fun tap(context: Context, action: CatAction): PendingIntent = PendingIntent.getBroadcast(
+        context, ID + 1 + action.ordinal,
+        Intent(context, CatActionReceiver::class.java).putExtra(CatActionReceiver.EXTRA_ACTION, action.name),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
+
+    private fun mood(doing: CatAction?, anim: RoomAnim, care: CatCare) = when (doing) {
+        CatAction.FEED -> "Eating"
+        CatAction.PLAY -> "Playing"
+        CatAction.PET -> "Purring"
+        null -> when (care.wants) {
+            CatAction.FEED -> "Hungry"
+            CatAction.PLAY -> "Bored"
+            CatAction.PET -> "Wants a cuddle"
+            null -> if (anim == RoomAnim.NAP) "Napping" else if (care.happy) "Happy" else "Doing fine"
+        }
     }
 
     /** What the expanded card says it's doing. */
@@ -253,4 +376,11 @@ object CatCard {
     }
 
     private const val SCENE = "NAVIGATION"
+    /** The big card's name on the island ([BigCards]). */
+    private const val CARD = "originisle_cat"
+    private const val ROOM_WAIT_MS = 15_000L
+    private const val KEY_FOOD = "cat_food"
+    private const val KEY_PLAY = "cat_play"
+    private const val KEY_LOVE = "cat_love"
+    private const val KEY_CARE_AT = "cat_care_at"
 }

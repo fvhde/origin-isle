@@ -505,7 +505,11 @@ fun HomeScreen(
                 GroupCard {
                     ToggleRow(
                         IsleIcons.Cat, IsleColors.TileOrange, "Cat on the island", catOn,
-                        subtitle = "Always up, plays with the camera, naps",
+                        subtitle = if (bigCardsHere && bigCards != BigCards.MODE_OFF) {
+                            "Tap it to feed it, play with it and pet it"
+                        } else {
+                            "Always up, plays with the camera, naps"
+                        },
                     ) {
                         catOn = it; prefs.edit().putBoolean(CatCard.KEY_ENABLED, it).apply()
                         CatCard.onSettingsChanged(context)
