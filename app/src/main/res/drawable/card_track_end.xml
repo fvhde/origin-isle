@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Where the ride ends: a ring, tinted with the app's colour. A vector: a tinted shape fills in. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="16dp"
+    android:height="16dp"
+    android:viewportWidth="16"
+    android:viewportHeight="16">
+    <path
+        android:pathData="M8,2.5a5.5,5.5 0,1 1,0 11a5.5,5.5 0,1 1,0 -11z"
+        android:strokeWidth="5"
+        android:strokeColor="#FFFFFFFF" />
+</vector>

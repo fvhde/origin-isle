@@ -37,6 +37,15 @@
             android:singleLine="true"
             android:textColor="#99FFFFFF"
             android:textSize="13sp" />
+
+        <TextView
+            android:id="@+id/ride_arrival"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="12dp"
+            android:singleLine="true"
+            android:textColor="#99FFFFFF"
+            android:textSize="14sp" />
     </LinearLayout>
 
     <LinearLayout
@@ -48,40 +57,24 @@
 
         <ImageView
             android:id="@+id/ride_pic"
-            android:layout_width="56dp"
-            android:layout_height="56dp"
+            android:layout_width="52dp"
+            android:layout_height="52dp"
+            android:layout_marginEnd="14dp"
             android:background="@drawable/card_art"
             android:clipToOutline="true"
             android:importantForAccessibility="no"
             android:scaleType="centerCrop" />
 
-        <LinearLayout
+        <TextView
+            android:id="@+id/ride_title"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginStart="14dp"
             android:layout_weight="1"
-            android:orientation="vertical">
-
-            <TextView
-                android:id="@+id/ride_title"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:ellipsize="end"
-                android:maxLines="2"
-                android:textColor="#FFFFFFFF"
-                android:textSize="17sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:id="@+id/ride_text"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
-                android:ellipsize="end"
-                android:maxLines="2"
-                android:textColor="#B3FFFFFF"
-                android:textSize="14sp" />
-        </LinearLayout>
+            android:ellipsize="end"
+            android:maxLines="2"
+            android:textColor="#FFFFFFFF"
+            android:textSize="22sp"
+            android:textStyle="bold" />
 
         <TextView
             android:id="@+id/ride_eta"
@@ -94,14 +87,52 @@
             android:textStyle="bold" />
     </LinearLayout>
 
-    <ProgressBar
-        android:id="@+id/ride_bar"
-        style="@android:style/Widget.Material.ProgressBar.Horizontal"
+    <TextView
+        android:id="@+id/ride_text"
         android:layout_width="match_parent"
-        android:layout_height="6dp"
-        android:layout_marginTop="16dp"
-        android:maxHeight="6dp"
-        android:minHeight="6dp"
-        android:progressDrawable="@drawable/card_bar_white"
-        android:visibility="gone" />
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:ellipsize="end"
+        android:maxLines="2"
+        android:textColor="#B3FFFFFF"
+        android:textSize="15sp" />
+
+    <!-- Two bars at the same level: the line in the app's colour, and the car at its end. -->
+    <FrameLayout
+        android:id="@+id/ride_track"
+        android:layout_width="match_parent"
+        android:layout_height="24dp"
+        android:layout_marginTop="14dp"
+        android:visibility="gone">
+
+        <ProgressBar
+            android:id="@+id/ride_bar"
+            style="@android:style/Widget.Material.ProgressBar.Horizontal"
+            android:layout_width="match_parent"
+            android:layout_height="6dp"
+            android:layout_gravity="center_vertical"
+            android:layout_marginEnd="22dp"
+            android:maxHeight="6dp"
+            android:minHeight="6dp"
+            android:progressDrawable="@drawable/card_bar_white" />
+
+        <ProgressBar
+            android:id="@+id/ride_car"
+            style="@android:style/Widget.Material.ProgressBar.Horizontal"
+            android:layout_width="match_parent"
+            android:layout_height="24dp"
+            android:layout_marginEnd="22dp"
+            android:importantForAccessibility="no"
+            android:maxHeight="24dp"
+            android:minHeight="24dp"
+            android:progressDrawable="@drawable/card_track_car" />
+
+        <ImageView
+            android:id="@+id/ride_end"
+            android:layout_width="16dp"
+            android:layout_height="16dp"
+            android:layout_gravity="end|center_vertical"
+            android:importantForAccessibility="no"
+            android:src="@drawable/card_track_end" />
+    </FrameLayout>
 </LinearLayout>

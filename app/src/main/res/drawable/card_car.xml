@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A car from above, heading right. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="42dp"
+    android:height="21dp"
+    android:viewportWidth="84"
+    android:viewportHeight="42">
+    <!-- Mirrors, then the body with a dark edge that lifts it off the line. -->
+    <path android:fillColor="#FFD5D9DD" android:pathData="M50,1h5l2,6h-8zM50,41h5l2,-6h-8z" />
+    <path
+        android:fillColor="#FFF7F8F9"
+        android:pathData="M12,5H66C76,5 82,11 82,21C82,31 76,37 66,37H12C6,37 3,33 3,27V15C3,9 6,5 12,5z"
+        android:strokeWidth="2"
+        android:strokeColor="#FF15181B" />
+    <!-- Glass all round, the roof on top. -->
+    <path android:fillColor="#FF2A3036" android:pathData="M16,9H56C60,13 61,17 61,21C61,25 60,29 56,33H16C13,29 12,25 12,21C12,17 13,13 16,9z" />
+    <path android:fillColor="#FFE6E9EC" android:pathData="M22,12H46C48,15 49,18 49,21C49,24 48,27 46,30H22C20,27 19,24 19,21C19,18 20,15 22,12z" />
+    <!-- Headlights and tail lights. -->
+    <path android:fillColor="#FFFFD66B" android:pathData="M72,8l5,4l-1,3l-6,-4zM72,34l5,-4l-1,-3l-6,4z" />
+    <path android:fillColor="#FFE5484D" android:pathData="M4,10h3v6h-3zM4,26h3v6h-3z" />
+</vector>

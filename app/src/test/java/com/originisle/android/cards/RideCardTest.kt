@@ -15,6 +15,22 @@ class RideCardTest {
         assertEquals("03:52", RideCard.eta("Arriving at 03:52"))
     }
 
+    @Test fun minutesLeft() {
+        assertEquals(30, RideCard.minutes("30 min"))
+        assertEquals(5, RideCard.minutes("5min"))
+        assertEquals(65, RideCard.minutes("1 h 5 min"))
+        assertEquals(120, RideCard.minutes("2 hrs"))
+        assertNull(RideCard.minutes("03:52"))
+        assertNull(RideCard.minutes(""))
+    }
+
+    @Test fun carStaysOnTheTrack() {
+        assertEquals(150, RideCard.trackLevel(0, 100))
+        assertEquals(1000, RideCard.trackLevel(100, 100))
+        assertEquals(1000, RideCard.trackLevel(140, 100))
+        assertEquals(150, RideCard.trackLevel(0, 0))
+    }
+
     @Test fun noEtaInAddresses() {
         assertNull(RideCard.eta("Heading to 11 Avenue Léon Marchand, Thiais 94320"))
         assertNull(RideCard.eta("Your driver has arrived"))

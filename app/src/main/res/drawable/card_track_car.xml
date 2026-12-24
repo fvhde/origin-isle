@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The ride's car, its nose where a progress bar's fill would end. Nothing else is drawn. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:id="@android:id/progress">
+        <scale
+            android:scaleGravity="start"
+            android:scaleWidth="100%">
+            <layer-list>
+                <item
+                    android:width="42dp"
+                    android:height="21dp"
+                    android:drawable="@drawable/card_car"
+                    android:gravity="end|center_vertical" />
+            </layer-list>
+        </scale>
+    </item>
+</layer-list>

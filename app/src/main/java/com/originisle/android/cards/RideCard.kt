@@ -3,20 +3,25 @@ package com.originisle.android.cards
 import android.app.Notification
 import android.content.Context
 import android.content.Intent
+import android.content.res.ColorStateList
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.drawable.Icon
 import android.os.Process
 import android.service.notification.StatusBarNotification
+import android.text.format.DateFormat
 import android.view.View
 import android.widget.RemoteViews
 import androidx.core.app.NotificationCompat
+import androidx.core.graphics.drawable.toBitmap
 import com.originisle.android.R
 import com.originisle.android.island.OriginIslandConstants
 import com.originisle.android.island.PlaygroundService
 import com.originisle.android.service.IconCache
+import java.util.Date
 
 /**
  * A ride (or a delivery) on its way: the app's logo and where the trip is at on the left of the
@@ -27,8 +32,9 @@ import com.originisle.android.service.IconCache
  * some builds and a custom-layout notification on others — not ongoing, no progress the listener
  * can read — which made every trip update look like a brand new message.
  *
- * Where the island draws our own layouts ([BigCards]) the big card has the driver's photo (or the
- * app's picture), the trip line and the car, the time left large, and the app's progress.
+ * Where the island draws our own layouts ([BigCards]) the big card has the trip line with the time
+ * left large and the hour it ends, the address in full, and a car moving along the trip. Bolt's
+ * custom layout does have a progress bar: it's read off the layout ([CustomViewText.track]).
  */
 object RideCard {
 
@@ -48,6 +54,9 @@ object RideCard {
         "ru.yandex.taxi",              // Yandex Go
         "com.deliveroo.orderapp",      // Deliveroo
     )
+
+    /** The ones that bring food: no car on the big card's track. */
+    private val DELIVERY = setOf("com.ubercab.eats", "com.deliveroo.orderapp")
 
     /** "23 min", "1 h 5 min", "2 hrs" — what's left of the trip. */
     private val DURATION = Regex(
@@ -169,12 +178,24 @@ object RideCard {
             val watched = BigCards.watch(context, name, id) { ctx, open ->
                 if (open) last[id]?.let { (s, label) -> shownKey.remove(id); post(ctx, s, label) }
             }
+            // A Live Update's progress or a standard bar's, else one in the app's own layout.
+            val track = if (progressMax > 0 && !extras.getBoolean(NotificationCompat.EXTRA_PROGRESS_INDETERMINATE)) {
+                val color = GenericCard.segmentColor(extras)?.let { runCatching { Color.parseColor(it) }.getOrNull() }
+                CustomViewText.Track(progress, progressMax, color, null)
+            } else {
+                CustomViewText.track(context, n)
+            }
+            // The driver or the car. Not the app's logo, which the card has already.
+            val picture = large ?: track?.picture?.let { d ->
+                runCatching { Icon.createWithBitmap(shrinkForIcon(d.toBitmap(), 168)) }.getOrNull()
+            }
             // Trip apps post often: the island redraws only when something on the card changed.
-            val key = listOf(title, text, eta, progress, progressMax, liveUpdate, large != null).joinToString("|")
+            val key = listOf(title, text, eta, track?.progress, track?.max, track?.color, picture != null).joinToString("|")
             val redraw = shownKey.put(id, key) != key
             val card = bigCard(
-                context, appLabel, appIcon, large ?: appIcon, if (eta.isNotBlank()) status(title, eta) else title,
-                text, eta, if (liveUpdate) progress to progressMax else null,
+                context, appLabel, appIcon, picture, if (eta.isNotBlank()) status(title, eta) else title,
+                text, eta, arrival(context, eta, sbn.postTime), track,
+                car = sbn.packageName !in DELIVERY && sbn.id != DEMO_DELIVERY,
                 n.contentIntent ?: fallbackClickIntent(context, sbn.packageName),
             )
             BigCards.dress(context, intent, name, card, BigCards.isOpen(context, name), watched, redraw)
@@ -193,7 +214,7 @@ object RideCard {
 
     private fun bigCard(
         context: Context, appLabel: String, appIcon: Icon?, picture: Icon?, title: String, text: String,
-        eta: String, progress: Pair<Int, Int>?, click: android.app.PendingIntent,
+        eta: String, arrival: String, track: CustomViewText.Track?, car: Boolean, click: android.app.PendingIntent,
     ) = RemoteViews(context.packageName, R.layout.island_card_ride).apply {
         appIcon?.let { setImageViewIcon(R.id.ride_app, it) }
         setTextViewText(R.id.ride_from, appLabel)
@@ -204,9 +225,42 @@ object RideCard {
         setViewVisibility(R.id.ride_text, if (text.isBlank() || text == title) View.GONE else View.VISIBLE)
         setTextViewText(R.id.ride_eta, eta)
         setViewVisibility(R.id.ride_eta, if (eta.isBlank()) View.GONE else View.VISIBLE)
-        if (progress != null) setProgressBar(R.id.ride_bar, progress.second, progress.first.coerceIn(0, progress.second), false)
-        setViewVisibility(R.id.ride_bar, if (progress != null) View.VISIBLE else View.GONE)
+        setTextViewText(R.id.ride_arrival, arrival)
+        setViewVisibility(R.id.ride_track, if (track != null) View.VISIBLE else View.GONE)
+        if (track != null) {
+            val at = trackLevel(track.progress, track.max)
+            val color = ColorStateList.valueOf(track.color ?: Color.WHITE)
+            setProgressBar(R.id.ride_bar, TRACK_MAX, at, false)
+            setColorStateList(R.id.ride_bar, "setProgressTintList", color)
+            setColorStateList(R.id.ride_end, "setImageTintList", color)
+            setProgressBar(R.id.ride_car, TRACK_MAX, at, false)
+            setViewVisibility(R.id.ride_car, if (car) View.VISIBLE else View.GONE)
+        }
         setOnClickPendingIntent(R.id.ride_root, click)
+    }
+
+    /** The delivery sample's notification id. */
+    private const val DEMO_DELIVERY = 40003
+
+    private const val TRACK_MAX = 1000
+    /** The car's own length on the track: where its nose is before it has moved. */
+    private const val TRACK_START = 150
+
+    /** Where on the big card's track the trip is: the car starts whole, and ends at the end. */
+    internal fun trackLevel(progress: Int, max: Int): Int =
+        TRACK_START + ((TRACK_MAX - TRACK_START) * progress.coerceIn(0, max).toLong() / max.coerceAtLeast(1)).toInt()
+
+    /** "1 h 5 min" -> 65; null for a clock time or no time. */
+    internal fun minutes(eta: String): Int? {
+        if (!DURATION.matches(eta)) return null
+        val n = Regex("""\d+""").findAll(eta).map { it.value.toInt() }.toList()
+        return if (n.size == 2) n[0] * 60 + n[1] else if (Regex("""(?i)\dh|\d\s?h""").containsMatchIn(eta)) n[0] * 60 else n[0]
+    }
+
+    /** "~20:47": the hour it is when what's left has passed, counted from when the app said so. */
+    private fun arrival(context: Context, eta: String, postedAt: Long): String {
+        val left = minutes(eta) ?: return ""
+        return "~" + DateFormat.getTimeFormat(context).format(Date(postedAt + left * 60_000L))
     }
 
     /** "Dropoff in 23 min" -> "23 min"; "Arriving at 03:52" -> "03:52"; null when there's no time. */
@@ -227,7 +281,7 @@ object RideCard {
 
     /**
      * A made-up trip for the Home samples, fed through [post] like a real one: a ride with the
-     * app's progress (an Android 16 Live Update), or a [delivery] without.
+     * app's progress (an Android 16 Live Update), or a [delivery] with a standard progress bar.
      */
     fun demo(context: Context, delivery: Boolean) {
         val app = context.applicationContext
@@ -242,10 +296,13 @@ object RideCard {
             n.extras.putInt(NotificationCompat.EXTRA_PROGRESS, 70)
             n.extras.putInt(NotificationCompat.EXTRA_PROGRESS_MAX, 100)
             n.extras.putString(NotificationCompat.EXTRA_TEMPLATE, "android.app.Notification\$ProgressStyle")
+        } else {
+            n.extras.putInt(NotificationCompat.EXTRA_PROGRESS, 40)
+            n.extras.putInt(NotificationCompat.EXTRA_PROGRESS_MAX, 100)
         }
         @Suppress("DEPRECATION")
         val sbn = StatusBarNotification(
-            app.packageName, app.packageName, if (delivery) 40003 else 40004, "sample", Process.myUid(),
+            app.packageName, app.packageName, if (delivery) DEMO_DELIVERY else 40004, "sample", Process.myUid(),
             Process.myPid(), 0, n, Process.myUserHandle(), System.currentTimeMillis(),
         )
         post(app, sbn, "Origin Isle")
