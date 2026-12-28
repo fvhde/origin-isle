@@ -26,6 +26,7 @@ import com.originisle.android.cards.CatCard
 import com.originisle.android.cards.ChargingCard
 import com.originisle.android.cards.EarbudsCard
 import com.originisle.android.cards.FlashlightCard
+import com.originisle.android.cards.FlightCard
 import com.originisle.android.cards.GenericCard
 import com.originisle.android.cards.MediaCard
 import com.originisle.android.cards.MessageCard
@@ -488,6 +489,13 @@ class NotificationCastListener : NotificationListenerService() {
             return
         }
 
+        // A flight Wallet is following: same reasons, and its gate and seat could pass for a code.
+        if (!isCall && FlightCard.isFlight(sbn)) {
+            log(sbn, "cast — flight", true)
+            FlightCard.post(applicationContext, sbn, appLabel(sbn.packageName))
+            return
+        }
+
         // Login / verification codes: ahead of payments (a bank's "code to confirm your €12 payment"
         // is a code, not a receipt) and of the plain-message filter, which would otherwise drop it.
         if (!isCall && prefs.getBoolean("cast_otp", true)) {
@@ -778,6 +786,7 @@ class NotificationCastListener : NotificationListenerService() {
         IconCache.clear(id)
         MediaCard.forget(applicationContext, id)
         RideCard.forget(applicationContext, id)
+        FlightCard.forget(applicationContext, id)
         PaymentCard.forget(applicationContext, id)
         startService(
             Intent(this, PlaygroundService::class.java)

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A plane from above, heading right, with a dark edge that lifts it off the line. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="36dp"
+    android:height="24dp"
+    android:viewportWidth="65"
+    android:viewportHeight="43">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M64,21C64,24 60,26 54,26H39L25,42H19L26,26H13L8,32H4L7,21L4,10H8L13,16H26L19,0H25L39,16H54C60,16 64,18 64,21z"
+        android:strokeWidth="2"
+        android:strokeColor="#FF101214"
+        android:strokeLineJoin="round" />
+</vector>

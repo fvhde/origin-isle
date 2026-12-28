@@ -11,6 +11,7 @@ import com.originisle.android.cards.EarbudsCard
 import com.originisle.android.cards.MediaCard
 import com.originisle.android.cards.OtpCard
 import com.originisle.android.cards.PaymentCard
+import com.originisle.android.cards.FlightCard
 import com.originisle.android.cards.RideCard
 import com.originisle.android.cards.ScoreCard
 import com.originisle.android.island.OriginIslandConstants
@@ -102,22 +103,9 @@ object IslandSamples {
             IslandPreview(R.drawable.ic_alert, "Driver", IslandPreview.Right.Capsule("3 min")),
         ) { ctx -> RideCard.demo(ctx, delivery = false) },
         OriginSample(
-            "Flight boarding", "FLIGHT · symmetric route card",
-            IslandPreview(R.drawable.ic_alert, "CDG → FCO", IslandPreview.Right.Capsule("Gate K21")),
-        ) { ctx ->
-            start(ctx, 40005) {
-                putExtra("oi_scene", "NAVIGATION")
-                putExtra("oi_template", OriginIslandConstants.TEMPLATE_TEXT_SYMMETRY)
-                putExtra("oi_right_template", OriginIslandConstants.TEMPLATE_RIGHT_ISLAND_CAPSULE_TEXT)
-                putExtra("title", "AF1980")
-                putExtra("text", "Boarding")
-                putExtra("oi_extra1", "CDG"); putExtra("oi_extra2", "12:40")
-                putExtra("oi_extra3", "FCO"); putExtra("oi_extra4", "14:55")
-                putExtra("oi_left_content", "CDG → FCO")
-                putExtra("status_chip_text", "Gate K21")
-                putExtra("icon_res", R.drawable.ic_alert)
-            }
-        },
+            "Flight boarding", "The plane on its way, gate, terminal and seat on the big card",
+            IslandPreview(R.drawable.ic_flight, "Gate K21", IslandPreview.Right.Capsule("25 min")),
+        ) { ctx -> FlightCard.demo(ctx) },
         OriginSample(
             "Countdown timer", "TIMER · progress 40%",
             IslandPreview(R.drawable.ic_timer, "Timer", IslandPreview.Right.Progress(0.4f)),

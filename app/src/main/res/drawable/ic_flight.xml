@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The pill's plane, climbing, on Google's blue. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="96"
+    android:viewportHeight="96">
+    <path android:fillColor="#FF1A73E8" android:pathData="M24,0H72C85,0 96,11 96,24V72C96,85 85,96 72,96H24C11,96 0,85 0,72V24C0,11 11,0 24,0z" />
+    <group android:pivotX="34" android:pivotY="21" android:rotation="-45" android:translateX="14" android:translateY="27">
+        <path android:fillColor="#FFFFFFFF" android:pathData="M64,21C64,24 60,26 54,26H39L25,42H19L26,26H13L8,32H4L7,21L4,10H8L13,16H26L19,0H25L39,16H54C60,16 64,18 64,21z" />
+    </group>
+</vector>

@@ -93,8 +93,13 @@ object GenericCard {
         // otherwise the pill falls back to the notification's generic monochrome phone glyph.
         val pillIcon = if (isCall) callIcon(context, sbn) else null
 
+        // Android 16 Live Update (ride/delivery/trip progress): the expanded card becomes a real
+        // progress track with the app's own start/end icons and its tracker icon riding the bar.
+        val liveUpdate = hasProgress &&
+            extras.getString(NotificationCompat.EXTRA_TEMPLATE) == "android.app.Notification\$ProgressStyle"
         // Per-app styling: map known apps (Google Pay/Wallet/Maps …) to a nicer card + chip.
-        val style = styleFor(sbn.packageName, title, "$text $bigText $subText")
+        // Not a Live Update: that one says it better itself (Wallet following a train).
+        val style = if (liveUpdate) null else styleFor(sbn.packageName, title, "$text $bigText $subText")
         val isMaps = sbn.packageName == "com.google.android.apps.maps"
         // Maps: keep the maneuver (title) on the left and the distance/ETA (text) in the pill,
         // so the next turn is visible without expanding the card.
@@ -108,10 +113,6 @@ object GenericCard {
         val ringSaysItAll = finalChip.isBlank() || finalChip == percentText
 
         val buttons = shownActions(context, n)
-        // Android 16 Live Update (ride/delivery/trip progress): the expanded card becomes a real
-        // progress track with the app's own start/end icons and its tracker icon riding the bar.
-        val liveUpdate = hasProgress &&
-            extras.getString(NotificationCompat.EXTRA_TEMPLATE) == "android.app.Notification\$ProgressStyle"
 
         val intent = Intent(context, PlaygroundService::class.java).apply {
             action = PlaygroundService.ACTION_START

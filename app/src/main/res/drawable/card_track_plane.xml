@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The flight's plane, its nose where a progress bar's fill would end. As card_track_car. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:id="@android:id/progress">
+        <scale
+            android:scaleGravity="start"
+            android:scaleWidth="100%">
+            <layer-list>
+                <item
+                    android:width="36dp"
+                    android:height="24dp"
+                    android:drawable="@drawable/card_plane"
+                    android:gravity="end|center_vertical" />
+            </layer-list>
+        </scale>
+    </item>
+</layer-list>
