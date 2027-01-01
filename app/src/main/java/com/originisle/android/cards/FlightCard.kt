@@ -161,7 +161,8 @@ object FlightCard {
         if (from != null && to != null && (right.isBlank() || right.startsWith("Terminal") || right == from || right == to)) {
             return Pill(from, to, airports = true)
         }
-        val gate = flight.gate?.takeIf { it !in right }?.let { "Gate $it" }
+        // On its own: "Gate K21" doesn't fit on the left, and was cut to "Gate".
+        val gate = flight.gate?.takeIf { it !in right }
         return Pill(gate ?: to ?: flight.number ?: title, right)
     }
 

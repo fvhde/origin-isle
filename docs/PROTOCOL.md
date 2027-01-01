@@ -182,7 +182,8 @@ Combining these (spinner → tick, a beat apart, same card id) is how this app f
   is in it. `island.superx.capsule.width` is only honoured for vivo's own charging and low-battery
   islands.
 - **The left slot needs an icon** (or two lines of text) or the card is dropped, and vivo draws a
-  thin rounded border round a third-party app's left icon, even a transparent one. The right
+  thin rounded border round a third-party app's left icon, even a transparent one, unless
+  `island.superx.leftInfo.isRoundIcon` is true (the icon then sits 4dp nearer the edge). The right
   slot's icon has none. Icons are stretched to fill the slot, so keep every frame the same size.
 - **`Settings.Secure` `current_island_state`** is 0 while the island is empty (2 with a card up), and
   `island_state_json` names the owning package. Neither changes while the posting app is in front.

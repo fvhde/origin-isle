@@ -424,6 +424,9 @@ object OriginIslandBuilder {
         if (leftDoubleLine.isNotEmpty()) {
             left.putCharSequenceArrayList(C.BUNDLE_KEY_ISLAND_LEFT_DOUBLELINE, ArrayList(leftDoubleLine))
         }
+        // "It's round already": vivo leaves out the thin border it draws round the left icon, and
+        // puts it 4dp nearer the edge.
+        left.putBoolean(C.BUNDLE_KEY_ISLAND_LEFT_ROUND_ICON, true)
         island.putBundle(C.BUNDLE_KEY_ISLAND_LEFT_INFO, left)
 
         val right = Bundle()
@@ -448,7 +451,11 @@ object OriginIslandBuilder {
             }
             3 -> if (!isDefaultColor(fgColor)) right.putInt(C.BUNDLE_KEY_ISLAND_RIGHT_LOADING_COLOR, fgColor)
             4, 5 -> {
-                if (showRightIcon) right.putParcelable(C.BUNDLE_KEY_ISLAND_RIGHT_ICON, rightIcon)
+                if (showRightIcon) {
+                    right.putParcelable(C.BUNDLE_KEY_ISLAND_RIGHT_ICON, rightIcon)
+                    // As near the edge as the left one (see below).
+                    right.putBoolean(C.BUNDLE_KEY_ISLAND_RIGHT_ROUND_ICON, true)
+                }
                 // No content at all (not even " ") = vivo's icon-only variant (103): just the icon.
                 if (rightContent.isNotEmpty()) {
                     right.putCharSequence(C.BUNDLE_KEY_ISLAND_RIGHT_CONTENT, colorSpan(rightContent, fgColor))

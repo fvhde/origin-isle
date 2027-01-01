@@ -38,8 +38,8 @@ import java.time.LocalTime
  *
  *  - The slot's icon is an animation ([CatAnimations]) the island plays by itself. vivo fades the
  *    slot out and in whenever the icon changes, so the card only changes when the cat changes what
- *    it's doing. While it's round on the right, the left slot holds its yarn ball (vivo borders that
- *    slot's icon even when it's empty); the right slot, unbordered, is left empty.
+ *    it's doing. While it's round on the right, the left slot holds its yarn ball (vivo
+ *    drops a card with no left icon); the right slot is left empty.
  *  - vivo redraws the pill when a card's text changes, not for a new icon alone, so every other
  *    post carries an invisible character.
  *  - It holds the front: vivo puts in front whichever card's node went up last, so every post

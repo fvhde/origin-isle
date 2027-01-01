@@ -65,7 +65,7 @@ class FlightCardTest {
             FlightText.parse("$title · $text").let { FlightCard.pill(title, FlightCard.headline(title, text, it), it) }
         assertEquals(FlightCard.Pill("CDG", "FCO", airports = true), pill("Boards at Terminal 1", "Delayed: CDG to FCO"))
         assertEquals(FlightCard.Pill("FCO", "Gate B12"), pill("Boards at Gate B12", "CDG to FCO"))
-        assertEquals(FlightCard.Pill("Gate B12", "25 min"), pill("Boarding in 25 min", "CDG to FCO · Gate B12"))
+        assertEquals(FlightCard.Pill("B12", "25 min"), pill("Boarding in 25 min", "CDG to FCO · Gate B12"))
         assertEquals(FlightCard.Pill("Boards at Terminal 3", "Terminal 3"), pill("Boards at Terminal 3", ""))
     }
 

@@ -104,7 +104,7 @@ object IslandSamples {
         ) { ctx -> RideCard.demo(ctx, delivery = false) },
         OriginSample(
             "Flight boarding", "The plane on its way, gate, terminal and seat on the big card",
-            IslandPreview(R.drawable.ic_flight, "Gate K21", IslandPreview.Right.Capsule("25 min")),
+            IslandPreview(R.drawable.ic_flight, "K21", IslandPreview.Right.Capsule("25 min")),
         ) { ctx -> FlightCard.demo(ctx) },
         OriginSample(
             "Countdown timer", "TIMER · progress 40%",

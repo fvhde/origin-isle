@@ -164,6 +164,8 @@ object OriginIslandConstants {
     const val BUNDLE_KEY_ISLAND_TYPE = "island.superx.islandType"
     const val BUNDLE_KEY_ISLAND_SHOW_TYPE = "island.superx.islandShowType"
     const val BUNDLE_KEY_ISLAND_STATE = "island.superx.state"
+    const val BUNDLE_KEY_ISLAND_RIGHT_ROUND_ICON = "island.superx.rightInfo.isRoundIcon"
+    const val BUNDLE_KEY_ISLAND_LEFT_ROUND_ICON = "island.superx.leftInfo.isRoundIcon"
     const val BUNDLE_KEY_ISLAND_PERMANENT = "island.superx.permanent"
     const val BUNDLE_KEY_ISLAND_LANDING_INFO = "island.superx.landingInfo"
     const val BUNDLE_KEY_ISLAND_LANDING_PKG = "island.superx.landingPkg"
